@@ -14,6 +14,9 @@
 // Closed, it leaves one line in the session's thread (SideNotes): what was said there, in a sentence. Never sent to
 // the agent.
 import fs from 'node:fs'
+import { codexQuotaScope } from './quota-event.ts'
+import { SideTurnFailure } from './side-turn-failure.ts'
+export { SideTurnFailure } from './side-turn-failure.ts'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import type { Message } from '../shared/api.ts'
@@ -71,50 +74,70 @@ export function doingOf(name: string, input: Record<string, unknown>): string {
 }
 
 /** A Codex fork's JSONL events: its last message is the answer, each message the draft, each command the « doing ». */
-export function readCodexEvents(lines: string[], hooks?: Pick<ForkHooks, 'draft' | 'doing'>): { text: string; error?: string; fresh?: number; cached?: number } {
+export function readCodexEvents(lines: string[], hooks?: Pick<ForkHooks, 'draft' | 'doing'> & Partial<Pick<ForkHooks, 'started'>>): { text: string; completed: boolean; failed: boolean; errorKind?: string; errorCode?: string; error?: string; failure?: {index:number;text:string;kind?:string;code?:string;eventId?:string;turnId?:string}; fresh?: number; cached?: number } {
   let text = ''
+  let completed = false
+  let failed = false
   let error: string | undefined
+  let errorKind: string | undefined
+  let errorCode: string | undefined
+  let failure: {index:number;text:string;kind?:string;code?:string;eventId?:string;turnId?:string}|undefined
   let usage: { input_tokens?: number; cached_input_tokens?: number } | undefined
-  for (const raw of lines) {
-    let e: { type?: string; item?: { type?: string; text?: string; command?: string }; usage?: typeof usage; message?: string; error?: { message?: string } }
+  for (const [index,raw] of lines.entries()) {
+    let e: { type?: string; id?:string; turn_id?:string; thread_id?: string; item?: { type?: string; text?: string; command?: string }; usage?: typeof usage; message?: string; error?: { message?: string; type?: string; code?: string } }
     try { e = JSON.parse(raw) } catch { continue }
-    if (e.type === 'item.completed' && e.item?.type === 'agent_message' && e.item.text) { text = e.item.text.trim(); hooks?.draft(text) }
+    if (e.type === 'thread.started' && e.thread_id) hooks?.started?.(e.thread_id)
+    else if (e.type === 'item.completed' && e.item?.type === 'agent_message' && e.item.text) { text = e.item.text.trim(); hooks?.draft(text) }
     else if (e.type === 'item.started' && e.item?.type === 'command_execution') hooks?.doing?.(doingOf('Bash', { command: String(e.item.command ?? '').replace(/^\S*sh -lc '?|'$/g, '') }))
-    else if (e.type === 'turn.completed') usage = e.usage
-    else if (e.type === 'turn.failed' || e.type === 'error') error = e.error?.message ?? e.message ?? 'codex failed' // i18n-ignore: internal
+    else if (e.type === 'turn.completed') { completed = true; usage = e.usage }
+    else if (e.type === 'turn.failed' || e.type === 'error') {
+      if(e.type==='turn.failed'&&!failed){failure={index,text:e.error?.message??e.message??'codex failed',kind:e.error?.type,code:e.error?.code,eventId:e.id,turnId:e.turn_id};failed=true}
+      if(!failed){errorKind=e.error?.type;errorCode=e.error?.code;error=e.error?.message??e.message??'codex failed'}
+    } // i18n-ignore: internal
   }
-  return { text, ...(error && !text ? { error } : {}), ...(usage ? { fresh: usage.input_tokens, cached: usage.cached_input_tokens } : {}) }
+  if(failure){error=failure.text;errorKind=failure.kind;errorCode=failure.code}
+  return { ...(failure?{failure}:{}),text, completed: completed && !error, failed, ...(errorKind ? { errorKind } : {}), ...(errorCode ? { errorCode } : {}), ...(error ? { error } : {}), ...(usage ? { fresh: usage.input_tokens, cached: usage.cached_input_tokens } : {}) }
 }
 
 /** One Codex fork, run to its end. */
-export function runCodexFork(o: { args: string[]; cwd: string; env: NodeJS.ProcessEnv; prompt: string; hooks?: ForkHooks; timeoutMs?: number; spawnFn?: typeof spawn }): Promise<ForkAnswer> {
+export function runCodexFork(o: { args: string[]; cwd: string; env: NodeJS.ProcessEnv; prompt: string; hooks?: ForkHooks; timeoutMs?: number; launch?:{attemptRef:string;generation:string}; beforeInput?:()=>boolean; spawnFn?: typeof spawn }): Promise<ForkAnswer> {
+  if(o.launch&&(o.args[1]!=='exec'||o.args.includes('fork')||o.args.includes('resume')))return Promise.reject(new Error('Unbound stateless inline launch')) // i18n-ignore: internal
   const t0 = Date.now()
   return new Promise((resolve, reject) => {
     const [bin, ...args] = o.args
     const child = (o.spawnFn ?? spawn)(bin, args, { cwd: o.cwd, env: o.env, stdio: ['pipe', 'pipe', 'ignore'] })
     const lines: string[] = []
     let buf = ''
-    const timer = setTimeout(() => { child.kill('SIGTERM'); reject(new Error('side turn timed out')) }, o.timeoutMs ?? 15 * 60_000) // i18n-ignore: internal
+    let lastChunkAt = t0
+    const receivedAt:number[]=[]
+    let nativeId: string | undefined
+    const timer = setTimeout(() => { child.kill('SIGTERM'); reject(new SideTurnFailure('side turn timed out', readCodexEvents(lines).text, false)) }, o.timeoutMs ?? 15 * 60_000) // i18n-ignore: internal
     o.hooks?.stoppable?.(() => child.kill('SIGTERM'))
     child.stdout?.on('data', (d: Buffer) => {
+      lastChunkAt = Date.now()
       buf += String(d)
       let i
       while ((i = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, i)
         buf = buf.slice(i + 1)
-        lines.push(line)
-        readCodexEvents([line], o.hooks)
+        lines.push(line);receivedAt.push(lastChunkAt)
+        readCodexEvents([line], { draft: (words) => o.hooks?.draft(words), doing: o.hooks?.doing, started: (id) => { nativeId = id; o.hooks?.started(id) } })
       }
     })
     child.on('error', (e) => { clearTimeout(timer); reject(e) })
-    child.on('close', () => {
+    child.on('close', (code, signal) => {
       clearTimeout(timer)
-      if (buf.trim()) lines.push(buf)
+      if (buf.trim()){lines.push(buf);receivedAt.push(lastChunkAt)}
       const r = readCodexEvents(lines)
-      if (!r.text) return reject(new Error(r.error ?? 'side turn ended without an answer')) // i18n-ignore: internal
-      resolve({ text: r.text, ms: Date.now() - t0, ...(r.fresh !== undefined ? { fresh: r.fresh } : {}), ...(r.cached !== undefined ? { cached: r.cached } : {}) })
+      const exit={event:'close' as const,at:Date.now(),code,signal,...(nativeId?{nativeId}:{}),...(o.launch??{})}
+      if (code !== 0 || !r.completed || r.error || !r.text) {
+        const f=r.failure,at=f?receivedAt[f.index]:undefined,scope=codexQuotaScope(f?.code)
+        return reject(new SideTurnFailure(r.error ?? 'side turn ended without terminal completion',r.text,r.failed,f&&at?{engine:'codex',at,kind:f.kind,code:f.code,...(scope?{...scope,evidence:{kind:'codex-usage-limit',eventId:f.eventId??`${o.launch?.attemptRef??nativeId}:${f.index}`,at,turnId:f.turnId,code:f.code}}:{})}:undefined,exit)) // i18n-ignore: internal
+      }
+      resolve({exit,text:r.text,ms:Date.now()-t0,...(r.fresh!==undefined?{fresh:r.fresh}:{}),...(r.cached!==undefined?{cached:r.cached}:{})})
     })
     child.stdin?.on('error', () => undefined)
+    if(o.launch&&(!o.hooks?.owns?.()||o.beforeInput&&!o.beforeInput())){child.kill('SIGTERM');clearTimeout(timer);reject(new SideTurnFailure('inline ownership revoked before input','',false));return} // i18n-ignore: internal
     child.stdin?.end(o.prompt)
   })
 }

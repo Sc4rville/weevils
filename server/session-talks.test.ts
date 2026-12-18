@@ -69,10 +69,10 @@ describe('side talks beside a session: a read-only fork of its agent', () => {
       '{"type":"item.completed","item":{"type":"agent_message","text":"The last commit is dab27675."}}',
       '{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":8}}',
     ]
-    expect(readCodexEvents(lines, { draft: (t) => drafts.push(t), doing: (t) => doing.push(t) })).toEqual({ text: 'The last commit is dab27675.', fresh: 10, cached: 8 })
+    expect(readCodexEvents(lines, { draft: (t) => drafts.push(t), doing: (t) => doing.push(t) })).toEqual({ text: 'The last commit is dab27675.', completed: true, failed: false, fresh: 10, cached: 8 })
     expect(drafts).toEqual(['Looking.', 'The last commit is dab27675.'])
     expect(doing).toEqual(['reading git log'])
-    expect(readCodexEvents(['{"type":"turn.failed","error":{"message":"quota"}}'])).toEqual({ text: '', error: 'quota' })
+    expect(readCodexEvents(['{"type":"turn.failed","error":{"message":"quota"}}'])).toMatchObject({ text: '', completed: false, failed: true, error: 'quota' })
   })
 
   it('runs Codex once, the brief on its input', async () => {
@@ -85,6 +85,7 @@ describe('side talks beside a session: a read-only fork of its agent', () => {
       child.stdin.on('data', (d) => (input += d))
       child.stdin.on('finish', () => {
         child.stdout.write('{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}\n')
+        child.stdout.write('{"type":"turn.completed"}\n')
         child.stdout.end()
         setTimeout(() => child.emit('close', 0), 5)
       })
@@ -93,6 +94,21 @@ describe('side talks beside a session: a read-only fork of its agent', () => {
     const a = await runCodexFork({ args: codexForkArgs({ session: 'S' }), cwd: '/', env: {}, prompt: 'brief', spawnFn })
     expect(a.text).toBe('ok')
     expect(input).toBe('brief')
+  })
+
+  it('rejects Codex partial output followed by terminal quota instead of resolving a successful answer', async () => {
+    const spawnFn = (() => {
+      const child = new EventEmitter() as EventEmitter & { stdout: PassThrough; stdin: PassThrough; kill: () => void }
+      child.stdout = new PassThrough(); child.stdin = new PassThrough(); child.kill = () => {}
+      child.stdin.on('finish', () => {
+        child.stdout.write(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'Partial words' } }) + '\n')
+        child.stdout.write(JSON.stringify({ type: 'turn.failed', error: { message: 'quota exceeded' } }) + '\n')
+        child.stdout.end()
+        setTimeout(() => child.emit('close', 1), 0)
+      })
+      return child
+    }) as never
+    await expect(runCodexFork({ args: codexForkArgs({ session: 'S' }), cwd: '/', env: {}, prompt: 'brief', spawnFn })).rejects.toMatchObject({ message: 'quota exceeded', partial: 'Partial words', terminal: true })
   })
 
   it('talks belong to their session: four at most beside each, shown with it, its own brief', async () => {
@@ -148,4 +164,25 @@ describe('the guard: a side talk reads, never changes', () => {
   it('anything that writes, runs code or acts is refused', () => {
     for (const c of ['echo hi > /tmp/x', 'rm -rf dist', 'git commit -am x', 'git checkout main', 'git branch -D x', 'sed -i s/a/b/ f', 'find . -delete', 'npm install', 'node -e "1"', 'ls $(rm x)', 'cat a | tee b', 'weevils send S hi', 'curl -X POST https://x', 'curl -o f https://x', 'git push', 'sleep 100 &', 'python3 x.py', 'echo hi >> f', 'gh api repos/x -f a=b']) expect(bashReadsOnly(c), c).toBe(false)
   })
+})
+
+it('keeps the first terminal failure event together when a later generic error looks like quota', () => {
+  const r=readCodexEvents([
+    JSON.stringify({type:'turn.failed',id:'terminal-auth',error:{message:'Sign in again',type:'authentication_error',code:'auth_failed'}}),
+    JSON.stringify({type:'error',error:{message:'usage limit reached',code:'UsageLimitExceeded'}}),
+  ])
+  expect(r).toMatchObject({failed:true,completed:false,error:'Sign in again',errorCode:'auth_failed',failure:{index:0,eventId:'terminal-auth',text:'Sign in again',code:'auth_failed'}})
+})
+
+it('binds Codex terminal metadata and timestamp from the same event, even with a later quota-looking error',async()=>{
+ const child=new EventEmitter() as EventEmitter&{stdout:PassThrough;stdin:PassThrough;kill:()=>void}
+ child.stdout=new PassThrough();child.stdin=new PassThrough();child.kill=()=>{}
+ const p=runCodexFork({args:['codex','exec','--ephemeral'],cwd:'/',env:{},prompt:'question',hooks:{owns:()=>true,said:'question',draft:()=>{},started:()=>{}},spawnFn:(()=>child)as never,launch:{attemptRef:'owned-attempt',generation:'account-generation'}}).catch(e=>e)
+ child.stdout.write(JSON.stringify({type:'thread.started',thread_id:'actual-native-root'})+'\n')
+ child.stdout.write(JSON.stringify({type:'turn.failed',id:'terminal-auth',error:{message:'Sign in again',code:'auth_failed'}})+'\n')
+ child.stdout.write(JSON.stringify({type:'error',error:{message:'usage limit reached',code:'UsageLimitExceeded'}})+'\n')
+ child.emit('close',1,null)
+ const error=await p
+ expect(error).toMatchObject({terminal:true,message:'Sign in again',provider:{engine:'codex',code:'auth_failed'},exit:{nativeId:'actual-native-root',attemptRef:'owned-attempt',generation:'account-generation'}})
+ expect(error.provider.scope).toBeUndefined()
 })

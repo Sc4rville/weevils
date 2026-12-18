@@ -115,7 +115,7 @@ export function mergeTalks(server: readonly SideTalkView[], l: Local = local): T
   const gone = new Set(l.gone)
   // A proposal page's explanations live on that page (src/ui/proposal.tsx), never beside a thread.
   const mine = (x: { session?: string; page?: string }) => !x.page && (x.session ?? null) === (l.owner ?? null)
-  const all = [...server.filter((x) => mine(x) && !gone.has(x.id)), ...l.drafts.filter((d) => mine(d) && !server.some((x) => x.id === d.id))]
+  const all = [...server.filter((x) => !x.inline && mine(x) && !gone.has(x.id)), ...l.drafts.filter((d) => mine(d) && !server.some((x) => x.id === d.id))]
   return all.map((x) => {
     // Yours, until the server shows it back (the same words, said at about the same time).
     const mine = (l.pending[x.id] ?? []).filter((p) => p.kind === 'failed' || !x.turns.some((s) => s.who === 'you' && userCaption(s.text) === userCaption(p.text) && s.at >= p.at - 60_000))

@@ -1377,3 +1377,9 @@ html ::-webkit-scrollbar { display: none; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .lens-menu .suggest[data-on] { background: color-mix(in oklab, currentColor 18%, transparent); font-weight: 600; }
 .nx-recent.nx-recent-row { touch-action: pan-y; }
 .nx-strip-dots { display: inline-flex; align-items: center; margin-left: 6px; }
+
+/* Inline questions keep the thread's reading column and theme ink, with a quiet shift. */
+.nx-inline-answers { margin-inline-start: var(--gap, 1rem); padding: var(--gap, 1rem); background: color-mix(in oklab, currentColor 6%, transparent); }
+.nx-inline-turn + .nx-inline-turn { margin-block-start: var(--gap, 1rem); }
+.nx-inline-turn.you { padding-inline-start: var(--gap, 1rem); opacity: .8; }
+.nx-inline-answers .prose { max-width: 100%; }

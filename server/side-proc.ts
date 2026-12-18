@@ -6,13 +6,15 @@
 // control request the Agent SDK sends).
 import { spawn, type ChildProcess } from 'node:child_process'
 import crypto from 'node:crypto'
+import { SideTurnFailure, type ProviderExit } from './side-turn-failure.ts'
 import type { ForkAnswer } from './side-talks.ts'
+import { captureClaudeQuotaEvent, confirmedClaudeQuotaScope, type ClaudeQuotaEvent } from './quota-event.ts'
 import { withMacGuard } from './agent-launch.ts'
 
 /** The stream-json flags a side turn runs with, after the turn's own flags. */
 export const STREAM_FLAGS = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']
 
-interface Line { type?: string; subtype?: string; request_id?: string; response?: { request_id?: string; subtype?: string; error?: string }; event?: { type?: string; delta?: { type?: string; text?: string } }; result?: string; is_error?: boolean; total_cost_usd?: number; duration_ms?: number; usage?: { cache_read_input_tokens?: number; cache_creation_input_tokens?: number; input_tokens?: number; output_tokens?: number }; message?: { content?: { type: string; text?: string; name?: string; input?: Record<string, unknown> }[] } }
+interface Line { isApiErrorMessage?:boolean; error?:string; session_id?:string; uuid?:string; rate_limit_info?: Record<string,unknown>; type?: string; subtype?: string; request_id?: string; response?: { request_id?: string; subtype?: string; error?: string }; event?: { type?: string; delta?: { type?: string; text?: string } }; result?: string; is_error?: boolean; total_cost_usd?: number; duration_ms?: number; usage?: { cache_read_input_tokens?: number; cache_creation_input_tokens?: number; input_tokens?: number; output_tokens?: number }; message?: { content?: { type: string; text?: string; name?: string; input?: Record<string, unknown> }[] } }
 
 export class SideProc {
   readonly id: string
@@ -24,22 +26,34 @@ export class SideProc {
   private onLine: ((m: Line) => void) | null = null
   private exited = false
   private used = false
+  private acknowledgeClose!: (exit: ProviderExit) => void
+  private closed = new Promise<ProviderExit>((resolve) => { this.acknowledgeClose = resolve })
   private initId = crypto.randomUUID()
   /** Answered Claude Code's handshake: it reads its input. */
   ready = false
 
   /** `spawnFn` for the tests. */
-  constructor(o: { id: string; key: string; bin: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; spawnFn?: typeof spawn }) {
+  constructor(o: { id: string; key: string; bin: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; launch?:{attemptRef:string;generation:string}; spawnFn?: typeof spawn }) {
+    if(o.launch&&(o.args[o.args.indexOf('--session-id')+1]!==o.id||o.args.includes('--resume')||!o.args.includes('--no-session-persistence')))throw new Error('Unbound stateless inline launch') // i18n-ignore: internal
     this.id = o.id
     this.key = o.key
     // On a Mac, the guard that keeps agents out of the private folders (server/mac-guard.mjs).
     const [bin, ...args] = withMacGuard([o.bin, ...o.args])
     this.child = (o.spawnFn ?? spawn)(bin, [...args, ...STREAM_FLAGS], { cwd: o.cwd, env: o.env, stdio: ['pipe', 'pipe', 'ignore'] })
     this.child.stdout?.on('data', (d: Buffer) => this.read(String(d)))
+    this.child.on('close', (code, signal) => this.acknowledgeClose({ event: 'close', at: Date.now(), code, signal, nativeId: this.id, ...(o.launch?{...o.launch,launchSessionId:this.id}:{}) }))
     this.child.on('exit', () => { this.exited = true; this.onLine?.({ type: 'exit' }) })
     this.child.on('error', () => { this.exited = true; this.onLine?.({ type: 'exit' }) })
     this.child.stdin?.on('error', () => undefined)
     this.write({ type: 'control_request', request_id: this.initId, request: { subtype: 'initialize', hooks: null } })
+  }
+
+  /** A terminal failure must not hand recovery to another process until this exact child really closed. */
+  private waitForClose(timeoutMs = 3000): Promise<ProviderExit | undefined> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => { this.kill(); resolve(undefined) }, timeoutMs)
+      void this.closed.then((exit) => { clearTimeout(timer); resolve(exit) })
+    })
   }
 
   /** Still able to take a message: alive and not used yet. */
@@ -85,9 +99,14 @@ export class SideProc {
     this.used = true
     return new Promise<ForkAnswer>((resolve, reject) => {
       let draft = ''
+      const inputAt=Date.now()
+      let quotaEvent:ClaudeQuotaEvent|undefined
+      let apiFailure:{at:number;kind?:string;text:string}|undefined
       // Timed out: nothing it still writes is handed over (words may be on their way in the pipe).
-      const timer = setTimeout(() => { this.onLine = null; this.kill(); reject(new Error('side turn timed out')) }, o.timeoutMs ?? 15 * 60_000) // i18n-ignore: internal
+      const timer = setTimeout(() => { this.onLine = null; this.kill(); reject(new SideTurnFailure('side turn timed out', draft, false)) }, o.timeoutMs ?? 15 * 60_000) // i18n-ignore: internal
       this.onLine = (m) => {
+        if(m.type==='assistant'&&m.isApiErrorMessage&&!apiFailure)apiFailure={at:Date.now(),kind:m.error,text:(m.message?.content??[]).filter(c=>c.type==='text').map(c=>c.text??'').join('\n')}
+        if(m.type==='rate_limit_event'){quotaEvent=captureClaudeQuotaEvent(m,this.id,inputAt,Date.now())??quotaEvent}
         if (m.type === 'stream_event' && m.event?.type === 'content_block_delta' && m.event.delta?.type === 'text_delta' && m.event.delta.text) {
           draft += m.event.delta.text
           o.draft?.(draft)
@@ -98,11 +117,17 @@ export class SideProc {
           clearTimeout(timer)
           this.onLine = null
           this.child.stdin?.end()
-          if (m.is_error) return reject(new Error(String(m.result ?? 'error').slice(0, 300)))
-          resolve({ text: String(m.result ?? ''), cost: m.total_cost_usd, ms: m.duration_ms, cached: m.usage?.cache_read_input_tokens, written: m.usage?.cache_creation_input_tokens, fresh: m.usage?.input_tokens, out: m.usage?.output_tokens })
+          if (m.is_error || apiFailure) {
+            const resultAt=Date.now(),at=apiFailure?.at??resultAt,partial=draft
+            const event=quotaEvent&&m.uuid&&m.session_id===this.id?{...quotaEvent,resultId:m.uuid}:undefined
+            const scope=confirmedClaudeQuotaScope(event,this.id,inputAt,resultAt)
+            void this.waitForClose().then((exit) => reject(new SideTurnFailure(String(apiFailure?.text ?? m.result ?? 'error').slice(0, 1000), partial, true, { engine: 'claude', at, ...((apiFailure?.kind??m.subtype)?{kind:apiFailure?.kind??m.subtype}:{}),...(scope?{...scope,evidence:{kind:'claude-rate-limit',eventId:event!.id,at:event!.at,sessionId:this.id,inputAt,resultId:event!.resultId,resultAt,rateLimitType:event!.rateLimitType,code:event!.errorCode}}:{}) }, exit)))
+            return
+          }
+          void this.waitForClose().then(exit=>{if(!exit||exit.code!==0)return reject(new SideTurnFailure('side turn close uncertain',draft,false,undefined,exit));resolve({ exit, text: String(m.result ?? ''), cost: m.total_cost_usd, ms: m.duration_ms, cached: m.usage?.cache_read_input_tokens, written: m.usage?.cache_creation_input_tokens, fresh: m.usage?.input_tokens, out: m.usage?.output_tokens })})
         } else if (m.type === 'exit') {
           clearTimeout(timer)
-          reject(new Error('side turn ended without an answer')) // i18n-ignore: internal
+          reject(new SideTurnFailure('side turn ended without an answer', draft, false)) // i18n-ignore: internal
         }
       }
       const send = () => this.write({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, session_id: this.id })

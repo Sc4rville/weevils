@@ -149,6 +149,12 @@ export class BossProviderRouting {
       binding?.tool !== observation.tool || binding.accountKey !== observation.accountKey || binding.machine!==observation.machine || binding.generation!==observation.generation) return 'unscoped'
     return this.deps.health.observeAccountStop({tool:observation.tool,account:observation.accountKey,machine:observation.machine},{at:observation.at,attemptId:observation.attemptRef,resetAt:observation.resetAt,scope:observation.scope,...(observation.model?{model:observation.model}:{})})
   }
+  /** Bound durable acknowledgement for an owner journal; never read the currently active account as a substitute. */
+  observeQuotaReceipt(observation: ConfirmedQuotaObservation): { status: 'applied'|'stale'|'unscoped'; revision: number } {
+    const status=this.observeQuota(observation)
+    const revision=status==='unscoped'?0:this.deps.health.accountState({tool:observation.tool,account:observation.accountKey,machine:observation.machine},observation.model).revision
+    return {status,revision}
+  }
   /** ONE serialized, health-only pump in THREADS; legacy Relay owns the mutually exclusive mode. */
   async refresh(now = this.now()): Promise<void> {
     if (this.observing || (this.checkedAt && now - this.checkedAt < 60_000)) return

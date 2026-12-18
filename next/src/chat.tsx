@@ -5,6 +5,7 @@
 // words coming in, a reply taking the place of its draft, what arrived while you read above) is the shared layer's,
 // the same in a session and a side talk (src/ui/convo/, docs/conversation-life.md).
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { InlineAnswers } from './inline-answers.tsx'
 import { OutboxStatus } from '../../src/ui/outbox-status.tsx'
 import { Chip, KeyChip, SetupChips, SetupComposer, SyncLine, useFlow, useWelcome, withoutStandIn } from '../../src/ui/setup.tsx'
 import type { ChipId } from '../../src/ui/format.ts'
@@ -121,6 +122,8 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
   const threadEl = useCallback(() => scroll.current?.querySelector<HTMLElement>('.nx-thread') ?? null, [])
   // weevboss's thread: a passage selected is asked about with the messages around it, and « explain » opens a side
   // talk where weevboss answers (askthread.tsx threadSource, select.tsx).
+  const inlineTalks = useContext(Ctx)?.snap.sideTalks
+  const inlineKnown = useMemo(() => id === null ? (inlineTalks ?? []).filter((x) => x.inline).flatMap((x) => x.turns.filter((t) => t.who === 'you').map((t) => ({ id: t.key ?? '', role: 'user' as const, text: t.text, at: t.at }))) : [], [inlineTalks, id])
   const mainSearch = useContext(Ctx)?.snap.mainSearch
   const me = useContext(Ctx)?.snap.config.userName || 'user'
   const source = useRef({ messages: [] as Message[], info: { title: 'weevboss', tool: 'weevboss' }, me })
@@ -133,7 +136,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
     const chips = bossChips(main)
     // The page a reply links, shown under it (page-peek.tsx): on the newest replies only.
     const peeks = peeksOf(main, ownHosts())
-    return { ...chips, after: (mid: string) => <>{rx.peek(mid)}{chips.after(mid)}{peeks.has(mid) && <PagePeek path={peeks.get(mid)!} />}</> }
+    return { ...chips, after: (mid: string) => <><InlineAnswers root={mid} />{rx.peek(mid)}{chips.after(mid)}{peeks.has(mid) && <PagePeek path={peeks.get(mid)!} />}</> }
   }
   const [pending, setPending] = useState<Pending[]>([])
   // The thread and, after it, what the server holds of yours that is not in it yet (it waits behind the turn under
@@ -142,20 +145,20 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
   // Your message, once the server has it, takes the place of its stand-in without moving again.
   useLayoutEffect(() => {
     if (!pending.length) return
-    const left = stillPending(pending, known ?? [])
+    const left = stillPending(pending, [...(known ?? []), ...inlineKnown])
     if (left.length !== pending.length) setPending(left)
-  }, [known]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [known, inlineKnown]) // eslint-disable-line react-hooks/exhaustive-deps
   // Your messages on their way are in the thread like the others, at its end (bits.tsx Messages draws a stand-in and
   // lets the server's copy take its place without a move).
   // Read against the thread in the same paint: the copy arrives and its stand-in leaves together, never both on screen.
   const withMine = useMemo(() => {
-    const onWay = known && pending.length ? stillPending(pending, known) : []
+    const onWay = known && pending.length ? stillPending(pending, [...known, ...inlineKnown]) : []
     return known && onWay.length ? [...known, ...onWay.map((p) => ({ id: `pending-${p.key}`, role: 'user' as const, text: p.text, at: p.at ?? 0, photos: p.photos, accepted: p.accepted, behind: p.behind }))] : known
-  }, [known, pending])
+  }, [known, pending, inlineKnown])
   const last = shown.at(-1)
   // While the digest of new results is unfolded, the thread holds still on it (what arrives is said by the down sign).
   const [digest, setDigest] = useState<{ id: string }[] | null>(null)
-  const follow = useFollow(scroll, true, 120, `${last?.id}:${last?.text.length}:${pending.length}:${working}:${draft?.length ?? 0}`, !!digest)
+  const follow = useFollow(scroll, true, 120, `${last?.id}:${last?.text.length}:${pending.length}:${working}:${draft?.length ?? 0}:${inlineTalks?.filter((x) => x.inline).map((x) => `${x.turns.length}:${x.draft?.length ?? 0}`).join("|")}`, !!digest)
   useEffect(() => setPending([]), [id])
   const waiting = working || pending.length > 0
   // A long turn that ends while you look says so for a moment, where the line at work was (convo/presence.tsx).

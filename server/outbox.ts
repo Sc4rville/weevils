@@ -6,9 +6,10 @@ import type { OutboxReceipt } from '../shared/outbox.ts'
 import { tr, type Lang } from './i18n.ts'
 import M from './i18n/outbox.ts'
 
-export const deliveryContext = new AsyncLocalStorage<{ messageId: string; acceptedAt?: number }>()
-export interface OutboxTask { locale?: Lang; url: string; body: Record<string, unknown>; lane: string }
-interface Entry extends OutboxReceipt { hash: string; task?: OutboxTask; retryAt?: number; sequence?: number; startNow?: boolean }
+export type BossDeliveryOwner = 'main' | 'inline'
+export const deliveryContext = new AsyncLocalStorage<{ messageId: string; acceptedAt?: number; bossOwner?: BossDeliveryOwner; inlineRoot?: string }>()
+export interface OutboxTask { bossOwner?: BossDeliveryOwner; inlineRoot?: string; directBoss?: boolean; locale?: Lang; url: string; body: Record<string, unknown>; lane: string }
+interface Entry extends OutboxReceipt { bossOwner?: BossDeliveryOwner; inlineRoot?: string; directBoss?: boolean; hash: string; task?: OutboxTask; retryAt?: number; sequence?: number; startNow?: boolean }
 export class OutboxError extends Error {
   status: number
   constructor(status: number, message: string) { super(message); this.status = status }
@@ -39,6 +40,14 @@ export class Outbox {
     for (const file of fs.readdirSync(dir).filter(f => /^[a-f0-9]{64}\.json$/.test(f))) {
       const e = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) as Entry
       this.sequence = Math.max(this.sequence, e.sequence ?? 0)
+      // Older main/inline lanes did not persist an owner. Rejoin accepted work to one ordered main lane BEFORE dispatch.
+      // Delivering work is still uncertain below, never replayed or inferred to have been inline.
+      if (e.status === 'accepted' && e.task && /^\/api\/main(?:\/attach)?$/.test(new URL(e.task.url, 'http://local').pathname)) {
+        const owner = e.task.bossOwner ?? e.bossOwner ?? 'main'
+        e.bossOwner = e.task.bossOwner = owner
+        e.task.lane = owner === 'inline' ? `inline:${e.messageId}` : 'main'
+        this.save(e)
+      }
       if (e.status === 'delivering') { e.status = 'uncertain'; e.error = tr(M).uncertain; e.updatedAt = Date.now(); this.save(e) }
       this.entries.set(e.messageId, e)
     }
@@ -53,7 +62,7 @@ export class Outbox {
   get(id: string): OutboxReceipt | undefined {
     const e = this.entries.get(id)
     if (!e) return
-    const { hash: _hash, task: _task, startNow: _now, ...receipt } = e
+    const { hash: _hash, task: _task, startNow: _now, bossOwner: _owner, inlineRoot: _root, directBoss: _direct, ...receipt } = e
     return receipt
   }
   accept(messageId: string, task: OutboxTask, id?: string, hold?: OutboxDeferred): OutboxReceipt {
@@ -66,8 +75,14 @@ export class Outbox {
       if (old.hash !== hash) throw new OutboxError(409, tr(M).conflict)
       return this.get(messageId)!
     }
+    // Ownership is internal acceptance metadata, not client text or the idempotency hash. A retry retains the first owner.
+    const main = /^\/api\/main(?:\/attach)?$/.test(identity.pathname)
+    if (main) {
+      const bossOwner = task.bossOwner ?? 'main'
+      task = { ...task, bossOwner, lane: bossOwner === 'inline' ? `inline:${messageId}` : 'main' }
+    }
     const now = Date.now()
-    const e: Entry = { messageId, hash, task, sequence: ++this.sequence, status: 'accepted', acceptedAt: now, updatedAt: now, ...(id ? { id } : {}) }
+    const e: Entry = { messageId, hash, task, ...(task.bossOwner ? { bossOwner: task.bossOwner, ...(task.inlineRoot ? { inlineRoot: task.inlineRoot } : {}), ...(task.directBoss ? { directBoss: true } : {}) } : {}), sequence: ++this.sequence, status: 'accepted', acceptedAt: now, updatedAt: now, ...(id ? { id } : {}) }
     if (hold) this.defer(e, hold)
     this.save(e); this.entries.set(messageId, e)
     console.log(`[outbox] ${messageId} accepted`)
@@ -78,6 +93,14 @@ export class Outbox {
     e.status = 'accepted'; e.error = error.message
     const now = Date.now()
     e.retryAt = Number.isFinite(error.retryAt) && error.retryAt > now ? error.retryAt : now + 60_000
+  }
+  /** Reservations accepted but not yet handed to SideTalks, including messages waiting across reconnect. */
+  latestBossIntent(): { owner: BossDeliveryOwner; root?: string; at: number } | undefined {
+    const e = [...this.entries.values()].filter((e) => e.directBoss && e.bossOwner && !['failed','uncertain'].includes(e.status)).sort((a,b) => b.acceptedAt-a.acceptedAt || (b.sequence??0)-(a.sequence??0))[0]
+    return e ? { owner: e.bossOwner!, ...(e.inlineRoot ? { root: e.inlineRoot } : {}), at: e.acceptedAt } : undefined
+  }
+  inlineReservations(except?: string): number {
+    return [...this.entries.values()].filter((e) => e.messageId !== except && e.bossOwner === 'inline' && (e.status === 'accepted' || e.status === 'delivering')).length
   }
   pending(lane: string) {
     for (const e of this.entries.values()) {
@@ -113,7 +136,7 @@ export class Outbox {
       e.status = 'delivering'; e.updatedAt = Date.now()
       try { this.save(e) } catch { e.status = 'uncertain'; e.error = tr(M).uncertain; this.lanes.delete(lane); console.error('[outbox] persistence failed before dispatch'); continue }
       const startNow = e.startNow
-      void deliveryContext.run({ messageId: e.messageId, acceptedAt: e.acceptedAt }, () => this.run(e.task!)).then(result => {
+      void deliveryContext.run({ messageId: e.messageId, acceptedAt: e.acceptedAt, ...(e.bossOwner ? { bossOwner: e.bossOwner } : {}), ...(e.inlineRoot ? { inlineRoot: e.inlineRoot } : {}) }, () => this.run(e.task!)).then(result => {
         e.status = 'delivered'; e.result = result; if (result?.id) e.id = result.id
         delete e.task; delete e.retryAt; delete e.error; delete e.cause
       }, error => {

@@ -2455,8 +2455,11 @@ const server = http.createServer((req, res) => withLang(requestLang(req), async 
       if (origin) body.origin = origin
       const session = /^\/api\/sessions\/([^/]+)\//.exec(url.pathname)
       const id = session ? decodeURIComponent(session[1]) : url.pathname.startsWith('/api/main') ? w.bossConversation() ?? undefined : undefined
-      const lane = id ?? (url.pathname.startsWith('/api/main') ? 'main' : url.pathname)
-      return json(res, 202, outbox.accept(key, { url: url.pathname + url.search, body, lane, locale: lang() }, id))
+      const directBoss = url.pathname === '/api/main' && !from && door.speaksForUser(req)
+      const inlineRoot = directBoss ? w.mainInlineRoot(String(body.text ?? ''),key,outbox.latestBossIntent()) : undefined
+      const bossOwner = url.pathname === '/api/main' ? directBoss && inlineRoot ? w.mainDeliveryOwner(String(body.text ?? ''),key,outbox.inlineReservations(key)) : 'main' : url.pathname === '/api/main/attach' ? 'main' : undefined
+      const lane = bossOwner === 'inline' ? `inline:${key}` : bossOwner === 'main' ? 'main' : id ?? url.pathname
+      return json(res,202,outbox.accept(key,{url:url.pathname+url.search,body,lane,...(bossOwner?{bossOwner}:{}),...(directBoss?{directBoss:true}:{}),...(bossOwner==='inline'&&inlineRoot?{inlineRoot}:{}),locale:lang()},id))
     }
     for (const [method, re, handler] of routes) {
       const m = re.exec(url.pathname)

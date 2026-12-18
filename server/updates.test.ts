@@ -172,7 +172,7 @@ describe('updates: weevboss asks when a new version meets the person\'s own chan
     expect(q.card).toMatchObject({ id: `update-ask:conflict:${C}`, kind: 'boss', tone: 'neutral', title: 'There’s a weevils update (1.2)', open: { page: 'version' } })
     expect(q.card!.text).toMatch(/same place as your change « Change the logo »/)
     expect(q.card!.actions!.map((a) => a.op)).toEqual(['update:mine', 'update:drop', 'update:rebuild'])
-    expect(q.card!.actions!.map((a) => a.label)).toEqual(['Keep my version', 'Take the new one', 'Rebuild my change'])
+    expect(q.card!.actions!.map((a) => a.label)).toEqual(['Keep my version as it is', 'Take the new one', 'Rebuild my change on it'])
     expect(questionNotice({ info: asked, file })).toEqual({})
     expect(questionNotice({ info: info({ current_sha: C }), file })).toEqual({ retire: `update-ask:conflict:${C}` })
     expect(questionNotice({ info: info({ current_sha: C }), file })).toEqual({})

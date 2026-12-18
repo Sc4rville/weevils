@@ -221,3 +221,19 @@ it('reconciles an uncertain warm turn only after its exact recorded input appear
  expect(w.bossTurns.isTurn(id)).toBe(true)
  expect(launch).toHaveBeenCalledTimes(1)
 })
+
+it('uncertain signed coordination requires the recorded author and source, never matching user wording', async () => {
+ await pumpTurns();const id=launch.mock.calls[0][4];waiting(id)
+ const {signAs}=await import('./authors.ts')
+ const text=signAs('codex','A verified worker report','source-worker')
+ pump.call.mockRejectedValueOnce(new Error('ack lost'))
+ w.bossTurns.enqueue(text,'capture',undefined,false,'signed-delivery')
+ await pumpTurns()
+ const {emptyTranscript}=await import('./transcripts.ts')
+ const t=emptyTranscript(path.join(w.bossTurns.transcripts,`${id}.jsonl`),'claude')
+ Object.assign(t,{id,messages:[{id:'m',role:'user',text:'A verified worker report',at:Date.now()}]})
+ w.store.byFile.set(t.file,t);await pumpTurns();expect(w.bossTurns.queue).toHaveLength(1)
+ t.messages[0]={id:'m',role:'orchestrator',author:'codex',sourceThreadId:'source-worker',text:'A verified worker report',at:Date.now()}
+ await pumpTurns();expect(w.bossTurns.queue).toHaveLength(0)
+ expect(launch).toHaveBeenCalledTimes(1)
+})

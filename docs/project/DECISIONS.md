@@ -2,6 +2,12 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-81 · 2026-12-18 · weevboss adapts effort within the selected engine and shares one private durable context; explicit manual choices stay first
+- **Why:** Routine conversation should avoid extra routing and summary model calls, while ambiguous dictation, corrections and hard requests retain deliberation. Both engines need the same decisions, requests, source recall and verified state through restart and handover.
+- **How:** The existing main-thread reasoning controls offer Adaptive; fixed effort restores manual control. Supported levels only, future turns and readback. Reserve delivery before transport, retain uncertain identities, and reconcile exact recorded input before recovery. Originals, authors, origins and scheduler ownership remain intact. Timings are passive and distinguish recorded text, completion and unmeasured browser display.
+- **From:** r1155 r1455
+- **Status:** active
+
 ## D-80 · 2026-12-18 · The expanded session picker contains only model and reasoning choices
 - **Why:** Session preview, archive and permission actions do not belong in model selection. Keep them accessible through the session actions menu with the same permission guards; the picker has no action row or reserved space.
 - **From:** model picker cleanup

@@ -125,3 +125,9 @@
 - **Next:** r1469 is built and browser-checked at 320, 390 and 1440 px across the 22 catalog themes in Chromium/WebKit. Check an actual provider search on a physical phone. Native Codex searches recorded only after completion cannot be shown live; dynamic wrapper arguments remain unknown.
 - **Requests:** r1469
 - **Updated:** 2026-12-18
+
+## T-25 · Open chat pictures on a physical phone
+- **Waits on:** owner · since 2026-12-18
+- **Next:** Confirm the open diagram and related blocks on a physical iPhone/PWA. Desktop and phone browser emulation cover console, light, dark, aurora and 2003; source, full screen and reduced motion are verified. No physical-device review is claimed.
+- **Requests:** r1466
+- **Updated:** 2026-12-18

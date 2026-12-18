@@ -31,6 +31,22 @@ line in its post's colour; three at a time, the rest behind « N more », in pla
 on every device, as in For you; so does a session opened (its report read there) and a page opened. Over weevboss's
 thread, one quiet line counts what was not seen yet (« 5 new results »); a tap unfolds them at the thread's end.
 
+## Open chat pictures (2026-12-18, r1466)
+
+Diagrams and other drawn replies sit on the message's background. No surrounding panel, dotted grid, outline or
+painted connector label. Diagram nodes are typography; connectors leave real transparent space around their words
+through an SVG mask, including on textured themes. Font measurement and responsive direction still determine the
+layout. The smallest details stay at least 13 px after scaling; larger charts scroll rather than become illegible.
+
+Connectors draw once on entry, without moving the nodes, with a bounded delay; reduced motion shows the complete
+picture immediately, even while the observer waits. Desktop source and full-screen controls appear on hover or
+keyboard focus. On touch, the whole diagram opens full screen, where source and close stay available. Escape closes
+it and focus returns to its opener.
+
+Status, meter, timeline, comparison and link blocks share the open layout. A faint wash is reserved for attention,
+the current step or the result of a comparison. Results still reuse the real For you posts (D-62), with space between
+them and no enclosing panel. The diagram and block renderers are shared by both apps and Markdown pages.
+
 ## What comes next
 
 Each step only when the one before has been used for a while.

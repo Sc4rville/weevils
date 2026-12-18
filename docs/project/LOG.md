@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-18 · Chat diagrams draw directly on the thread with transparent labels, no grid or boxes, one quiet connector draw and readable small text; status, meter, timeline, comparison, links and result groups share the open layout. Source and full screen remain accessible on touch and keyboard. Browser-checked across 22 themes and both device sizes; physical-phone review remains in T-25 · r1466 · c4a40b52
 - 2026-12-18 · Live recorded search queries beside weevboss, redacted before API output and tied to the effective source; matching results and stopped turns clear the label. Chromium/WebKit desktop and mobile verified; completed-only native Codex events remain unavailable live · r1469
 
 - 2026-12-18 · ChatGPT hands weevboss a brief, never its last words: the send tools ask for a complete brief (intent, project, the person's words, the chat's facts), a fragment is refused with what to send, and a chat sent whole by the old tool list gets its brief written by weevils from the chat (11 s for 35 mess · r1454 · 48aeb25

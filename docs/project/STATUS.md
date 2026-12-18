@@ -1,25 +1,23 @@
 # Status
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
 
-_Updated 2026-12-18 by claude (session ffa25733) · commit edd47d66_
+_Updated 2026-12-18 by codex · commit c4a40b52 (r1466)_
 **Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 
 ## Now
 
 - Pending recorded searches show their redacted queries beside weevboss, tied to the effective source session and cleared by matching results or stopped activity (D-77). Physical-phone and completed-only provider-event limits wait in T-24.
-
 - The weevil walks on a leaf, inspects a dewdrop, and yields immediately to the first posts. Loading, syncing and empty states have no visible captions. Conversation motion stays intact (D-48, D-51). Physical iPhone performance review waits in T-18.
 - Themes for v1: 21 kept by the person on 18 Dec (D-75), System first; 13 retired, each mapped to the closest kept one. Physical-phone review waits in T-17.
 - One install line on Mac and Linux; the onboarding runs once at first launch (the person connects their own AI, then
   the phone, then whether to keep their conversations) and ends at their first real request.
 - Every Claude Code and Codex session by project, on several machines (a main one, others through a tunnel), new work
   on the least busy or preferred one; a terminal one shows live, « Continue here » moves it into weevils (D-60).
-- weevboss at the top: a request ledger that never loses an ask (`weevils asks`), goals, the person's own choices
-  gathered in For you, wake-ups on events; it runs on the AI the person connected and switches quietly when it runs out.
+- weevboss at the top: a request ledger that never loses an ask (`weevils asks`), goals, the person's own choices in For you, wake-ups on events; it runs on their connected AI and switches quietly when it runs out.
 - For you: decisions, living links, a picture only when a post has a real one (D-37); a talk is one card answered in place, told at a mental age (D-31); a status is one card updated in place, a moment stays as written (D-54). Looks: D-29, D-36, D-38. What came back is shown in weevboss's thread as those cards, unseen ones counted over it (D-62, T-21).
+- Chat pictures sit directly on the thread: open diagrams, quiet draw-in, matching status, timeline and meter blocks (D-78); physical-phone review waits in T-25.
 - Conversations move the same everywhere: one layer, `src/ui/convo/` (D-32); you can always send: a message waits, shown, and « Send now » cuts the turn (D-40).
-- Conversations kept, encrypted, in the person's own GitHub (weevbook vault, steps 1 to 3); one thread across
-  engines (step 4) and the chat-app connector (step 5) are built but behind flags (docs/spec/README.md).
+- Conversations kept, encrypted, in the person's own GitHub (weevbook vault, steps 1 to 3); one thread across engines (step 4) and the chat-app connector (step 5) are built but behind flags (docs/spec/README.md).
 - Versions (docs/updates.md): work lands on `next` (the author's installs, the preview); `main` moves only when the
   author ships a version (`npm run ship`), taken quietly by every other install, rolled back if it does not start,
   their own changes brought back by their own agent, a clash asked first, a history to go back to (D-70, D-71). 1.1 waits on the author (T-2).

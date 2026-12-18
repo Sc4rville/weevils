@@ -2,6 +2,12 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-78 · 2026-12-18 · Chat pictures sit directly on the thread: open typography and connectors, no canvas, grid or frame
+- **Why:** The owner asked for diagrams and other drawn replies to belong to the conversation rather than boxed panels (r1466).
+- **How:** Shared diagrams use the message's ink and type, with transparent masked connector labels, one short draw on entry and no motion when reduced motion is requested. Status, meter, timeline, comparison and link blocks share the open layout. Results keep the real For you posts (D-62), without an enclosing panel. Diagram controls appear on hover or keyboard focus; on touch a tap opens full screen, with source available there.
+- **From:** the owner's request, implemented by codex, continuing the existing diagram work
+- **Status:** active
+
 ## D-77 · 2026-12-18 · Search activity beside weevboss comes from pending recorded calls in its effective source session
 - **Why:** Show the real query without inventing private thoughts or exposing tool logs. Redact before API output, retain source and call identity, clear on matching results or stopped runtime, and keep app activity wording localized.
 - **From:** r1469

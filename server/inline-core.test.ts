@@ -136,3 +136,9 @@ it('bounds runtime evidence without dropping the first main request identity or 
  expect(state.recent[0].textTruncated).toBe(true)
  expect(w.bossOperations.get(op.id).requests[0].text).toHaveLength(5000)
 })
+it('includes read-only inline history for later main turns and excludes the current inline group from its own shared prefix',()=>{
+ const projection=vi.spyOn(w.sideTalks,'inlineContext').mockReturnValue('Recorded read-only answer with original ids.')
+ expect(w.bossMemory()).toContain('Recorded read-only answer with original ids.')
+ w.bossMemory('own-inline-root')
+ expect(projection).toHaveBeenLastCalledWith('own-inline-root')
+})

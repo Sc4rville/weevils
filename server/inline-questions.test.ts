@@ -178,3 +178,14 @@ it('reserves the two possibly live children after restart even when in-memory st
  expect(waiting.inlineOperations?.[0]).toMatchObject({state:'pending',attempts:[],requests:[{key:'new-question-key'}]})
  expect(talks.view().filter(t=>t.inlineOperations?.[0].state==='uncertain')).toHaveLength(2)
 })
+it('carries genuine completed inline exchanges into bounded later context without inventing transcript entries or taking pending work',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'inline-context-')),at=Date.now(),fork=vi.fn(async()=>({text:'never called'}))
+ const op=(id:string,state:string)=>({id,root:'original-root-key',state,acceptedAt:at,identity:{author:{role:'user',id:'actual-device-author'}},requests:[{key:id+'-key',text:'  why is that  ',origin:'device',author:'user'}],fallbackUsed:false,attempts:[{id:id+'-attempt',engine:'codex',account:'private-account',machine:'copy',nativeId:id+'-native',state:state==='completed'?'completed':'uncertain',transportBegun:true,partial:'Because worktrees keep files separate.',visiblePartial:'Because worktrees keep files separate.',...(state==='completed'?{exit:{event:'close',at,code:0,signal:null}}:{})}]})
+ const file=path.join(dir,'side-talks.json'),saved=[{id:'group',inline:{root:'original-root-key'},at,open:true,turns:[{who:'you',key:'original-root-key',text:'what is a worktree',at}],operations:[op('done','completed'),op('held','uncertain')]}]
+ fs.writeFileSync(file,JSON.stringify(saved));const original=fs.readFileSync(file,'utf8')
+ const talks=new SideTalks(dir,{fork,fold:async()=>null,record:()=>{},changed:()=>{}}),context=talks.inlineContext()
+ expect(context).toContain('actual-device-author');expect(context).toContain('done-key');expect(context).toContain('done-native')
+ expect(context).toContain('inline-answer:done');expect(context).toContain('"incompletePartial"');expect(context).toContain('never new requests')
+ expect(context.length).toBeLessThan(9000);expect(talks.inlineContext('original-root-key')).toBe('')
+ expect(fs.readFileSync(file,'utf8')).toBe(original);expect(fork).not.toHaveBeenCalled()
+})

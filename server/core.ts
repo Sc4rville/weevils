@@ -744,7 +744,7 @@ export class Weevils {
     this.setInlineRuntime(createInlineRuntime({providers:adapter,binding:tool=>this.captureBossBinding(tool),policy:(tool,text)=>this.adaptivePolicy(tool,text),
       context:async(op,brief)=>{
         this.syncBossJournal()
-        const frozen=await this.bossTurns!.freezeContext({memory:this.bossMemory(),text:op.requests.map(q=>q.text).join('\n\n')})
+        const frozen=await this.bossTurns!.freezeContext({memory:this.bossMemory(op.root),text:op.requests.map(q=>q.text).join('\n\n')})
         const chat=await chatDigest(WEEVBOOK_DIR,op.requests.map(q=>q.text).join('\n')).catch(()=>'')
         op.system=frozen.stableText
         let observed:InlineReadState
@@ -3952,9 +3952,9 @@ export class Weevils {
     this.reconcileBossJournal()
   }
 
-  private bossMemory(): string {
+  private bossMemory(excludeInlineRoot?:string): string {
     const knowledge = (this.ledger?.knowledge() ?? []).filter(k => k.kind === 'decision').slice(0, 10)
-    return [this.memory?.digest() ?? '', knowledge.length ? 'Durable decisions and relevant facts (latest first; current corrections override older entries):\n' + knowledge.map(k => `${k.id} ${k.kind}: ${k.text} [source: ${k.src.join(', ')}]`).join('\n') : ''].filter(Boolean).join('\n\n')
+    return [this.memory?.digest() ?? '', knowledge.length ? 'Durable decisions and relevant facts (latest first; current corrections override older entries):\n' + knowledge.map(k => `${k.id} ${k.kind}: ${k.text} [source: ${k.src.join(', ')}]`).join('\n') : '',this.sideTalks?.inlineContext(excludeInlineRoot)??''].filter(Boolean).join('\n\n')
   }
 
   /** Model choices made in the app for Claude Code sessions, waiting for (or just past) their switch in the pane. */

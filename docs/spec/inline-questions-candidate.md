@@ -3,6 +3,8 @@
 In next, a direct question typed in the ordinary weevboss composer can be answered beside the running main task.
 The question and its streamed answer stay together in the same thread. Short follow-ups join the preceding accepted
 question group; the target is saved at admission, rather than chosen later from whichever answer finished last.
+Verified completed inline exchanges also enter later main context through a bounded, explicitly historical projection with original request/operation/native references. Pending and interrupted exchanges remain labelled incomplete, with no transfer of their owner and no duplicate answering. Provider transcripts are never synthesized.
+
 Manual Side Talk remains available with its existing settings. Classic clients and installs without canonical request-aware routing retain ordinary main delivery.
 
 ## Admission and ownership

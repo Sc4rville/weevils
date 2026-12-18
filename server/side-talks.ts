@@ -12,6 +12,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import type { BossRouteRequest, ConfirmedQuotaObservation } from './boss-provider-routing.ts'
 import type { BossRequestIdentity } from './boss-operations.ts'
+import { redactText } from './weevbook/redact.ts'
 import type { Tool } from '../shared/api.ts'
 import type { Message, SideTalkView } from '../shared/api.ts'
 import { sinceWhen } from './user-time.ts'
@@ -321,6 +322,22 @@ export class SideTalks {
   ownsInlineObservation(observation: ConfirmedQuotaObservation): boolean {
     const op=this.inlineOperation(observation.operationId),a=op?.attempts.find(a=>a.id===observation.attemptRef),o=a?.quotaPublication?.observation
     return !!a?.binding&&!!o&&o.id===observation.evidenceId&&o.tool===observation.tool&&o.accountKey===observation.accountKey&&o.machine===observation.machine&&o.accountGeneration===observation.generation&&o.failure.at===observation.at&&o.failure.scope===observation.scope&&o.nativeId===observation.nativeId&&o.providerEvidence?.eventId===observation.providerEvidence?.eventId&&observation.providerConfirmed===true
+  }
+
+  /** Bounded context projection of durable exchanges, never invented provider transcript entries or new requests. */
+  inlineContext(excludeRoot?:string):string {
+    const records=this.talks.filter(t=>t.inline&&t.inline.root!==excludeRoot).flatMap(t=>(t.operations??[]).map(op=>({t,op}))).sort((a,b)=>(a.op.acceptedAt??a.t.at)-(b.op.acceptedAt??b.t.at))
+    const blocks:string[]=[];let size=0
+    const excerpt=(text:string,n:number)=>redactText(text.slice(0,n))+(text.length>n?' [excerpt]':'')
+    for(const {t,op} of records.slice(-8).reverse()){
+      const a=op.attempts.at(-1),complete=op.state==='completed'&&a?.state==='completed'&&a.exit?.event==='close'&&a.exit.code===0
+      const answer=complete?this.shownTurns(t).find(turn=>turn.who==='boss'&&turn.operation===op.id&&!turn.kind):undefined
+      const partial=a?.visiblePartial??a?.partial??''
+      const block=JSON.stringify({root:t.inline!.root,rootQuestion:excerpt(t.turns.find(turn=>turn.who==='you')?.text??'',300),operationId:op.id,requestIds:op.requests.map(q=>q.key),author:op.identity?.author??op.requests[0]?.author??null,origin:op.requests[0]?.origin??null,acceptedAt:op.acceptedAt??t.at,state:op.state,questions:op.requests.slice(-4).map(q=>({key:q.key,text:excerpt(q.text,700)})),...(op.requests.length>4?{questionsOmitted:op.requests.length-4}:{}),...(answer?{answer:excerpt(answer.text,1800),answerId:`inline-answer:${op.id}`,attemptId:a!.id,nativeId:a!.nativeId??null,engine:a!.engine}:partial?{incompletePartial:excerpt(partial,1000)}:{})})
+      if(size+block.length>8000)continue
+      size+=block.length;blocks.unshift(block)
+    }
+    return blocks.length?'Read-only inline history already shown in this same thread. These are existing SideTalk-owned operations, never new requests. Do not answer them again, take over pending work or treat incomplete text as a completed answer. Their answers performed no actions; only the current ordinary request can authorize main work. Current corrections override this historical context.\n'+blocks.join('\n'):'' // i18n-ignore: hidden model context
   }
 
   /** Original questions in main history; answers and follow-ups are rendered under the root in place. */

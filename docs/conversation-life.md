@@ -77,7 +77,8 @@ from a guess.
   `waiting` (`server/side-talks.ts`). An automation's talk and the other model answer one message after the other.
 - **Whose message waits.** In weevboss, only a confirmed personal input appears in `Snapshot.mainWaiting`
   and can offer “Send now”. The technical count `mainQueued` still includes internal work. A native delivery
-  keeps its client ID distinct from the provider's queue row ID. For an echo without IDs, the private origin
+  keeps its client ID distinct from the provider's queue row ID. Without a verified client binding a native
+  Codex row stays unassigned, even if its words match. For screen and transcript echoes, the private origin
   record must match the complete visible input within the time window and identify a single author.
   A person can quote an agent signature verbatim. Coordination stays in the source history with its author
   and thread, outside personal bubbles and requests. Hiding an ambiguous row never changes delivery.

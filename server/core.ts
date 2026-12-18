@@ -2697,8 +2697,10 @@ export class Weevils {
   /** Match the provider's client id, never an arbitrary queue row id with a similar prefix. */
   private pendingAuthor(thread: string, q: { clientId?: string; queuedId?: string; text: string; at: number }) {
     const delivery = q.clientId?.startsWith('weevils:') ? q.clientId.slice('weevils:'.length) : undefined
-    if (q.clientId !== undefined && !delivery) return
-    const op = delivery ? this.bossOperations?.get(delivery) : undefined
+    // A native row without a client binding is still technical work. Text-only
+    // matching is for screen echoes, never for a different native delivery.
+    if (!delivery) return
+    const op = this.bossOperations?.get(delivery)
     if (op) {
       const attempt = op.attempts.find(a => a.nativeId === thread && a.binding.tool === 'codex' &&
         a.input === q.text && (!a.nativeQueueId || a.nativeQueueId === q.queuedId))
@@ -2731,10 +2733,12 @@ export class Weevils {
     if (t.tool === 'codex') {
       const bridged = this.codexBridge.waitingOf?.(t.id)
       if (bridged !== undefined) {
+        const boss = personal || this.isBossThread(t.id)
         for (const id of this.codexQueuedAt.keys()) if (id.startsWith(`${t.id}-q-`)) this.codexQueuedAt.delete(id)
         return bridged.flatMap(q => {
           const id = `${t.id}-q-${q.id}`
-          const author = personal || this.isBossThread(t.id) ? this.pendingAuthor(t.id, q) : undefined
+          const author = boss ? this.pendingAuthor(t.id, q) : undefined
+          if (boss && !author) return []
           if (personal && author?.role !== 'user') return []
           const m = author ? this.inputMessage(id, q.text, q.at, author) : { id, role: 'user' as const, text: q.text, at: q.at }
           return [{ ...m, queued: true as const }]

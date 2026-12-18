@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { InputOrigins, personalInput, readOrigins, recordOrigin } from './boss-origins.ts'
 import { BossTurns } from './boss-turns.ts'
 import { BossJournal } from './boss-view.ts'
+import { CodexBridge } from './codex-bridge.ts'
 import { Weevils } from './core.ts'
 import { PUMP_DIR } from './pump.ts'
 import { emptyTranscript, readMore, type Transcript } from './transcripts.ts'
@@ -40,6 +41,39 @@ function append(t: Transcript, rows: object[]) {
 const native = (text: string, key: string) => ({ id: 'weevils:' + key, clientId: 'weevils:' + key, queuedId: 'row-' + key, text, at: now })
 
 describe('personal queue projection', () => {
+  it('keeps a native row without a client id unassigned even beside an identical verified device input', async () => {
+    const dir = tmp(), text = 'Same words'
+    recordOrigin(dir, text, 'device', Date.now() - 10, { thread: id, author: personalInput, delivery: 'first' })
+    const input = [{ type: 'text', text }]
+    const rows = [
+      { id: 'queue-2', input },
+      { id: 'weevils:first', input }, // A provider row id is never a client id.
+      { id: 'queue-1', clientUserMessageId: 'weevils:first', input },
+    ]
+    const calls: string[] = []
+    const transport = async <T>(_socket: string, run: (rpc: any) => Promise<T>) => run(async (method: string) => {
+      calls.push(method)
+      if (method === 'thread/loaded/list') return { data: [id] }
+      if (method === 'thread/read') return { thread: { id, status: { type: 'active' } } }
+      if (method === 'thread/queue/list') return { data: rows }
+      throw new Error('Unexpected provider operation')
+    })
+    for (let reload = 0; reload < 2; reload++) {
+      const { w, t, pane } = fixture(dir)
+      w.codexBridge = new CodexBridge('/fixture/socket', transport, () => {}, path.join(dir, 'names.json'))
+      await w.codexBridge.refresh()
+      const pending = w.codexBridge.waitingOf(id)
+      expect(pending).toHaveLength(3)
+      expect(w.pendingAuthor(id, pending[0])).toBeUndefined()
+      expect(w.pendingAuthor(id, pending[1])).toBeUndefined()
+      expect(w.pendingAuthor(id, pending[2])).toEqual(personalInput)
+      const expected = [{ id: id + '-q-weevils:first', role: 'user', text, queued: true }]
+      expect(w.mainWaiting(now)).toMatchObject(expected)
+      expect(w.waitingIn(t, pane, true, now)).toMatchObject(expected)
+      expect(w.orchestratorQueued(now)).toBe(3)
+    }
+    expect(calls).toEqual(Array(2).fill(['thread/loaded/list', 'thread/read', 'thread/queue/list']).flat())
+  })
   it('does not borrow a matching personal input for a foreign client, a different delivery or a clipped legacy record', () => {
     const dir = tmp()
     record(dir)

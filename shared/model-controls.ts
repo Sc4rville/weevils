@@ -12,8 +12,10 @@ export interface ModelControls {
  selected: { model?: string; effort?: string }
  active: boolean
  appliesTo: 'next-turn'
+ /** weevboss only: explicit manual settings take precedence until adaptive reasoning is chosen. */
+ reasoningMode?: 'adaptive' | 'manual'
  /** Why there is nothing to pick here, in a plain sentence: shown instead of the rows, never a « Try again ». */
  note?: string
 }
-export interface ModelSelection { model: string; effort: string }
+export interface ModelSelection { model: string; effort: string; reasoningMode?: 'adaptive' | 'manual' }
 export const isModelControl = (text: string) => /^\/(?:model|effort)\s*$/i.test(text.trim())

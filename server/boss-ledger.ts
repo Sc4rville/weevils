@@ -71,6 +71,8 @@ export interface LedgerHost {
   detail(id: string): Promise<SessionDetail | undefined>
   /** The weevboss turn with this id is still running. */
   turnRunning(id: string): boolean
+  /** Other engines supply evidence from the exact recorded input and its following turn. */
+  turnRead?(id: string, text: string, at: number): TurnRead | undefined
   /** The weevboss log (for search and the backfill). */
   journal(): Entry[]
   /** The language generated text is written in (the app's locale: the one the person reads it in). */
@@ -808,7 +810,7 @@ export class Ledger {
     this.busy = true
     try {
       const msgs: MessageToRead[] = batch.map((m) => {
-        const turn = m.turn ? readTurn(path.join(transcripts, `${m.turn}.jsonl`)) : { reply: '', actions: [] }
+        const turn = m.turn ? this.host.turnRead?.(m.turn, m.text, m.at) ?? readTurn(path.join(transcripts, `${m.turn}.jsonl`)) : { reply: '', actions: [] }
         return { key: m.cid, src: turn.src ?? m.cid, at: m.at, from: m.from, text: m.text, reply: turn.reply, actions: turn.actions }
       })
       const ok = await this.read(msgs)

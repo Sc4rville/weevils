@@ -17,6 +17,7 @@ import path from 'node:path'
 import { parseSigned } from './authors.ts'
 import { originOf, readOrigins, type BossOrigin } from './boss-origins.ts'
 import { withoutContext } from './setup.ts'
+import type { Message } from '../shared/api.ts'
 // Stamps and days on the person's clock, a day cut at their midnight (server/user-time.ts), never the machine's.
 import { dayKey, stamp } from './user-time.ts'
 
@@ -30,6 +31,7 @@ export interface Entry {
   author?: string
   /** user: where the message came from (server/boss-origins.ts), when weevilsd sent it. Audit only. */
   origin?: BossOrigin
+  source?: { engine: 'codex'; threadId: string; messageId: string; sourceThreadId?: string }
 }
 
 /** Rough token count of a text (mixed French and English prose, ids, code). */
@@ -88,6 +90,15 @@ export class BossJournal {
   private readonly offsetsFile: string
   private loaded = false
   private usedOrigins = new Set<string>()
+
+  private append(fresh: Entry[]) {
+    fs.mkdirSync(this.dataDir, { recursive: true, mode: 0o700 })
+    // A crash may leave a torn JSON line. Preserve it and separate the next valid record.
+    let newline = ''
+    try { const fd = fs.openSync(this.journalFile, 'r'); try { const n = fs.fstatSync(fd).size; const b = Buffer.alloc(1); if (n && fs.readSync(fd, b, 0, 1, n - 1) && b[0] !== 10) newline = '\n' } finally { fs.closeSync(fd) } } catch { /* first record */ }
+    fs.appendFileSync(this.journalFile, newline + fresh.map(e => JSON.stringify(e)).join('\n') + '\n', { mode: 0o600 })
+    fs.chmodSync(this.journalFile, 0o600)
+  }
 
   /** ~/.claude/projects/<slug of the orchestrator's folder> */
   readonly transcriptsDir: string
@@ -163,7 +174,7 @@ export class BossJournal {
         }
       }
       fs.mkdirSync(this.dataDir, { recursive: true })
-      fs.appendFileSync(this.journalFile, fresh.map((e) => JSON.stringify(e)).join('\n') + '\n')
+      this.append(fresh)
       this.list.push(...fresh)
       // Two transcripts can interleave (an old conversation still open next to the first turns): time order.
       this.list.sort((a, b) => a.at - b.at)
@@ -176,6 +187,33 @@ export class BossJournal {
   entries(): Entry[] {
     this.load()
     return this.list
+  }
+
+  /** Import only trusted boss transcripts supplied by the owner; never scan arbitrary project conversations. */
+  ingestCodex(threads: readonly { id: string; messages: readonly Message[] }[]): number {
+    this.load()
+    const fresh: Entry[] = []
+    const adding = new Set<string>()
+    const records = readOrigins(this.dataDir)
+    for (const thread of threads) for (const m of thread.messages) {
+      if (m.role === 'event' || m.queued || m.apiError || !m.text.trim() || silentOutcome(m.text)) continue
+      const id = crypto.createHash('sha256').update(JSON.stringify(['codex', thread.id, m.id])).digest('hex')
+      if (this.ids.has(id) || adding.has(id)) continue
+      const text = m.role === 'assistant' ? m.text : withoutContext(m.text).trim()
+      if (!text) continue
+      const role = m.role === 'orchestrator' ? 'agent' : m.role
+      const origin = role === 'user' ? originOf(records, text, m.at, this.usedOrigins) : undefined
+      fresh.push({ id, at: m.at, role, text, ...(m.author ? { author: m.author } : {}), ...(origin ? { origin } : {}), source: { engine: 'codex', threadId: thread.id, messageId: m.id, ...(m.sourceThreadId ? { sourceThreadId: m.sourceThreadId } : {}) } })
+      adding.add(id)
+    }
+    if (fresh.length) {
+      fs.mkdirSync(this.dataDir, { recursive: true, mode: 0o700 })
+      this.append(fresh)
+      for (const id of adding) this.ids.add(id)
+      this.list.push(...fresh)
+      this.list.sort((a, b) => a.at - b.at)
+    }
+    return fresh.length
   }
 }
 
@@ -382,7 +420,9 @@ export async function buildView(i: ViewInputs): Promise<BuiltView> {
   const indexOf = (id?: string) => (id ? i.entries.findIndex((e) => e.id === id) : -1)
   let from = indexOf(i.state.cutId)
   let recent = renderRecent(from >= 0 ? i.entries.slice(from) : [])
-  const headKey = hash((i.instructions ?? '') + '\0' + i.head)
+  // Late imports from another engine must invalidate older cached summaries, even before the existing cut.
+  const prefixKey = (cut: number) => hash((i.instructions ?? '') + '\0' + i.head + '\0' + i.entries.slice(0, Math.max(0, cut)).map(e => e.id).join(','))
+  const headKey = prefixKey(from)
   const stableOk = !!i.state.stableFile && fs.existsSync(i.state.stableFile) && from >= 0 && i.state.stableKey?.startsWith(headKey)
   if (stableOk && tokensOf(recent) <= parts.recentMax) {
     return { stableFile: i.state.stableFile!, stableTokens: tokensOf(fs.readFileSync(i.state.stableFile!, 'utf8')), recent, recentTokens: tokensOf(recent), rebuilt: false }
@@ -416,7 +456,7 @@ export async function buildView(i: ViewInputs): Promise<BuiltView> {
     byDay.set(day, [...(byDay.get(day) ?? []), g])
   }
   const days = [...byDay].map(([day, gs]) => ({ day, key: `d${day}:${hash(gs.map((g) => g.key).join())}`, groups: gs, count: gs.reduce((n, g) => n + g.members.length, 0) }))
-  await i.summaries.ensure({ lines: t1, groups: [...groups, ...days.flatMap((d) => d.groups)], days }, Date.now() + i.summaryMs)
+  if (i.summaryMs > 0) await i.summaries.ensure({ lines: t1, groups: [...groups, ...days.flatMap((d) => d.groups)], days }, Date.now() + i.summaryMs)
   // Days whose text would not fit: the oldest go, with a pointer.
   const t3Budget = parts.stable * 0.15
   let dayLines = days.map((d) => `[d${d.day}] ${d.count} messages: ${i.summaries.day(d.key, d.groups.map((g) => i.summaries.group(g.key, g.members)).join(' / '))}`)
@@ -440,10 +480,10 @@ export async function buildView(i: ViewInputs): Promise<BuiltView> {
     groupLines.length ? '## Groups of messages\n' + groupLines.join('\n') : '',
     msgLines.length ? '## Messages\n' + msgLines.join('\n') : '',
   ].filter((l, k, a) => l !== '' || a[k - 1] !== '').join('\n')
-  const key = `${headKey}:${hash(stable)}`
+  const key = `${prefixKey(from)}:${hash(stable)}`
   const file = path.join(i.dataDir, `stable-${hash(stable)}.md`)
-  fs.mkdirSync(i.dataDir, { recursive: true })
-  if (!fs.existsSync(file)) fs.writeFileSync(file, stable)
+  fs.mkdirSync(i.dataDir, { recursive: true, mode: 0o700 })
+  if (!fs.existsSync(file)) fs.writeFileSync(file, stable, { mode: 0o600 })
   // Old prefixes: keep the last few (a turn may still be reading one).
   try {
     const old = fs.readdirSync(i.dataDir).filter((f) => /^stable-.*\.md$/.test(f)).map((f) => path.join(i.dataDir, f)).filter((f) => f !== file)

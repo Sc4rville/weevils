@@ -2,7 +2,7 @@
 
 For agents only (the owner never gets this file as a page or a post: [ux-check.md](ux-check.md), « Who reads what »).
 The UX check automation keeps it up to date every run; whoever fixes one moves it to « Fixed » with the commit.
-Reference for every chat box: weevboss's box. Last revision tested: `next` at `76d00eda` (18 Dec 2026, run 14).
+Reference for every chat box: weevboss's box. Last revision tested: `next` at `d55a32e1` (22 Dec 2026, run 15).
 Older raw notes, traces and screenshots: `../reports/ux-consistency/` beside the automation's worktree (never
 committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistencies-156a`.
 
@@ -24,6 +24,8 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
   focused. On a computer (≥ 760 px) the page lands beside the bar and is usable: intended (`beside`, ee6c920a).
 - **Recommended:** on a phone, a page asked for from the side bar closes the bar once the page has landed, as `open()`
   does for a conversation (or is drawn above the bar); its back reopens the bar (`side: true` is already recorded).
+- **22 Dec:** unchanged, twice: « + » of a project, « New page » and « settings » still open under the bar (55 px
+  showing, the hidden first-message box focused).
 
 ### F28 — on a computer, Escape folds the side bar but not the recent strip's unfolded list (low)
 
@@ -33,6 +35,25 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 - **Actual (twice, `escape.mjs`):** still unfolded (`aria-expanded` true); a click elsewhere folds it.
 - **Recommended:** anything that folds on a tap outside folds on Escape too (side bar, recent list, peeks, popups
   already do).
+- **22 Dec:** unchanged, twice (`aria-expanded` still true after Escape, false after a click elsewhere).
+
+### F29 — the side bar's « See all » folds again each time the bar closes; « Autonomous » runs stay unfolded (low)
+
+- **Where:** `next/src/main.tsx` `useBandRows` (since de840892, D-80): `more` is component state, lost whenever the side
+  bar unmounts; `unfoldedRuns` in the same file is module-level so that an automation's runs « stay unfolded while the
+  side bar is closed (on a phone it closes each time a run is opened, and going through runs one by one is the point
+  of unfolding it) ».
+- **Steps (phone 390×844 and computer 1280×800, twice each; a project with more than three conversations):** side
+  bar → « See all » under the project → tap an older conversation → it opens and the bar closes → back / open the
+  side bar again.
+- **Expected:** the project's history still unfolded, as the automation's runs are after the same round trip: the
+  person going through older conversations one by one does not tap « See all » again each time.
+- **Actual (`see-all.mjs`):** « See all » folded again (`aria-expanded` false) after reopening the bar, on both sizes;
+  the older conversation just read is no longer on show.
+- **Intentional part:** D-80 says « Expansion is not persisted »: folded again after a refresh or a new launch is by
+  design and is not part of this finding (also folded after reload in the probe, as decided).
+- **Recommended:** keep « See all » for the app's lifetime the way `unfoldedRuns` does (a module-level set by project),
+  still never written to the device, so it holds through the side bar closing and opening and is gone on a reload.
 
 ### F11 — next: the phone's back leaves the app, Escape closes nothing (high)
 
@@ -124,11 +145,19 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 
 ## Not covered yet (next rotation)
 
-The held-back look of a message sent to a busy conversation (D-40) in every box; the For you reply box on a phone (the
+The session's model line on real data (on the rig its model request answers `{}` and the picker throws on the missing
+`models`, so the page redraws with nothing open: a rig artefact, not a finding; check on real data). The held-back look of a message sent to a busy conversation (D-40) in every box; the For you reply box on a phone (the
 rig's demo still never reaches it); the machine and automation talks live; For you dismiss; closing a side talk on a
 phone; loading states of the automation overview; a saved chat opened in the app; find in the thread; the factory
 rename field; the question card (one list, one Send); « Your setup » and « Open <repo> » from the side bar (on the rig
 both land on weevboss's screen with no page: check on real data before calling it a finding).
+
+Covered on 22 Dec (run 15): F27 and F28 again (unchanged); the session's new « ⋯ » actions panel on a phone and a
+computer: it stays open through Escape, a tap in the thread and a send, closes when the model line opens and on a
+reload. Same as the model line and the classic session's options panel, an inline panel under the head and not a
+popup (nothing folds it on a tap outside), so no finding. The side bar's « See all » / « Show less » (F29; not kept
+after a reload, as D-80 decides). Code read, unchanged since 18 Dec: F11, F21, F23, F24, F18, F2, F19, F20, F22, F25,
+F26.
 
 Covered on 18 Dec (run 14): the same probe on weevboss, a session, a side talk, For you reply (computer), a new
 conversation in a repo and a new page; every side bar action on a phone and a computer; Escape on the side bar and

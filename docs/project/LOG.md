@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-23 · next's side bar: a project with a working conversation (or one waiting on you) always has its band, pinned or not; before, an unpinned repo's work had no band · 6450724
 - 2026-12-18 · Inline Claude replies retain the original limit time across reloads. A delayed failure cannot undo a newer account recovery (D-87, d8daff7b).
 
 - 2026-12-18 · Next can group read-only answers beside active work. Short follow-ups stay with the original question, and uncertain attempts stay pending (D-87, 9c1fa8c4).

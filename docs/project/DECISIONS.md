@@ -2,6 +2,12 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-88 · 2026-12-23 · In next's side bar, a project whose conversation works or waits on you always shows, pinned or not; pins decide only what shows at rest
+- **Why:** A conversation weevboss started on an unpinned repo had no band to reach it (reported 22 Dec)
+- **Instead of:** Only pinned repos show, whatever their conversations do (2026-11-26)
+- **From:** claude (session 3c5be794)
+- **Status:** active
+
 ## D-87 · 2026-12-18 · Answer direct questions beside ongoing work in Next
 - **Why** A quick question about progress should leave the main task and the next draft intact.
 - **How** Save the authenticated delivery owner and follow-up group before dispatch. Only eligible personal questions use a read-only Side Talk. Preserve exact inputs, settings and quota consent. Keep uncertain attempts pending. Ordinary tasks and signed coordination retain their owners.

@@ -481,7 +481,8 @@ export function SideBar({ snap: all, colors, current, open, close, page, openPag
   // switch just flipped shows here at once (shownNow).
   useFlips(snap)
   // No catch-all band (2026-11-26): a conversation started with no repo is its own band below, while pinned. A repo
-  // shows only while it is pinned (factory.tsx inSideBar); weevils always.
+  // shows while it is pinned (factory.tsx inSideBar), and always while one of its conversations works or waits on you
+  // (shownNow); weevils always.
   const projects = snap.projects
     .filter((p) => p.id !== AUTO_DIR && p.id !== MISC && shownNow(snap, p))
     .sort((a, b) => mainProjectRank(a, busy(a) ? 0 : 1) - mainProjectRank(b, busy(b) ? 0 : 1) || last(b) - last(a))

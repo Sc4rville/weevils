@@ -1,5 +1,5 @@
-// Which repos the side bar shows (factory.tsx): only the pinned ones (2026-11-26), whatever their conversations do;
-// weevils itself always. A flip shows at once and holds until
+// Which repos the side bar shows (factory.tsx): the pinned ones (2026-11-26), and any while one of its conversations
+// works or waits on you (2026-12-22); weevils itself always. A flip shows at once and holds until
 // the server agrees. Your factory's Projects keeps an off project listed, in place, to switch it back on.
 import { afterEach, expect, it } from 'vitest'
 import type { Project, Snapshot } from '../../shared/api.ts'
@@ -13,18 +13,32 @@ it('shows a pinned project even with no conversation', () => {
   expect(inSideBar(snap({ pinnedRepos: ['shop'] }), p('shop'))).toBe(true)
   expect(inSideBar(snap({}), p('shop'))).toBe(false)
 })
-it('a repo not pinned stays out, even while its conversation works or needs you; switched off, it leaves at once', () => {
+it('a repo not pinned stays out of the pin rule, and comes back while its conversation works or needs you', () => {
   const s = { id: 's', projectId: 'shop', status: 'done', archived: false }
   for (const status of ['done', 'working', 'needs_user', 'interrupted']) {
     expect(inSideBar(snap({ sessions: [{ ...s, status }] as never }), p('shop', ['shop-web']))).toBe(false)
     expect(inSideBar(snap({ sessions: [{ ...s, status }] as never, pinnedRepos: ['shop-web'], hiddenProjects: ['shop'] }), p('shop', ['shop-web']))).toBe(false)
   }
+  for (const status of ['done', 'interrupted', 'idle']) expect(shownNow(snap({ sessions: [{ ...s, status }] as never }), p('shop', ['shop-web']))).toBe(false)
+})
+it('a project with a working session always has its band: unpinned, switched off, or from another machine (2026-12-22)', () => {
+  const site = p('site', ['site-web', 'site-api'])
+  const work = { id: 's1', projectId: 'site', status: 'working', archived: false, machineId: 'other' }
+  expect(shownNow(snap({ sessions: [work] as never, pinnedRepos: ['weevils', 'notes'] }), site)).toBe(true)
+  expect(shownNow(snap({ sessions: [{ ...work, status: 'needs_user' }] as never }), site)).toBe(true)
+  expect(shownNow(snap({ sessions: [work] as never, hiddenProjects: ['site'] }), site)).toBe(true)
+  flipProject('site', false)
+  expect(shownNow(snap({ sessions: [work] as never }), site)).toBe(true)
+  flipProject('site', null)
+  // An archived conversation, or an automation's run (shown under Autonomous), does not bring the band.
+  expect(shownNow(snap({ sessions: [{ ...work, archived: true }] as never }), site)).toBe(false)
+  expect(shownNow(snap({ sessions: [work] as never, optimizers: [{ id: 'a', state: 'running', sessionId: 's1' }] as never }), site)).toBe(false)
 })
 it('weevils itself is always there, pinned or not', () => {
   expect(inSideBar(snap({}), { ...p('weevils'), installation: {} } as never)).toBe(true)
 })
 it('a flipped switch shows at once and is not undone by a snapshot that does not know it yet', () => {
-  const s = snap({ sessions: [{ id: 's', projectId: 'shop', status: 'working', archived: false }] as never })
+  const s = snap({ pinnedRepos: ['shop'], sessions: [{ id: 's', projectId: 'shop', status: 'done', archived: false }] as never })
   flipProject('shop', false)
   expect(shownNow(s, p('shop'))).toBe(false)
   flipProject('shop', true)

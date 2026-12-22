@@ -15,6 +15,7 @@ import LoadingMessages from '../../src/i18n/loading.ts'
 import PB from '../../src/i18n/page-band.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
 import { selfProject } from '../../src/ui/recursive-identity.ts'
+import { autoOfSession } from '../../src/ui/auto-model.ts'
 import { AUTO_COLOR, sessionColor } from '../../src/ui/project-color.ts'
 import { Collapse, Composer, ToolIcon } from '../../src/ui/bits.tsx'
 import { focusBoss } from '../../src/ui/follow.ts'
@@ -114,9 +115,15 @@ export function flipProject(id: string, on: boolean | null) {
   else flipped.set(id, on)
   flipEmit()
 }
-/** Whether a project shows in the side bar now: a switch just flipped, else the rule. */
+/** One of the person's conversations in this project works or waits on them (an automation's run shows under
+ *  Autonomous instead). */
+export const busyProject = (snap: Pick<Snapshot, 'sessions' | 'optimizers'>, p: Pick<Project, 'id'>): boolean =>
+  snap.sessions.some((s) => !s.archived && s.projectId === p.id && (s.status === 'working' || s.status === 'needs_user') && !autoOfSession(snap, s.id))
+/** Whether a project shows in the side bar now: always while one of its conversations works or waits on you (a session
+ *  started on a repo nobody pinned, by weevboss or on another machine, is never out of reach, 2026-12-22),
+ *  else a switch just flipped, else the pin rule (inSideBar). Its pin mark still says only whether it is pinned. */
 export function shownNow(snap: Snapshot, p: Project): boolean {
-  return flipped.get(p.id) ?? inSideBar(snap, p)
+  return busyProject(snap, p) || (flipped.get(p.id) ?? inSideBar(snap, p))
 }
 /** A repo pinned in the side bar or taken out of it, shown at once (the side bar's pin, Your factory's switch). */
 export function showProject(r: { id: string; repos: string[] }, on: boolean) {

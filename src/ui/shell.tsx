@@ -243,7 +243,7 @@ export function Shell({
     >
       <div className="page-head band tone">
         <div className="in">
-          {sessionLayout ? (
+          {!kicker && !sessionLayout && !actions ? null : sessionLayout ? (
             <div className="session-header-row">
               <BackButton kicker={kicker} onClick={back} label={t.back(kicker)} />
               <div className="session-header-controls">{headerControls}{actions}</div>

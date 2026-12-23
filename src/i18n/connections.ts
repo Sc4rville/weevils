@@ -1,0 +1,36 @@
+import { defineMessages } from './index'
+
+export default defineMessages({
+  en: {
+    title: 'Connections', settings: 'Settings', welcome: 'Welcome to weevils', skip: 'Skip for now', next: 'Continue',
+    choose: 'Choose an AI to get started', ai: 'AI assistants', machines: 'Machines', other: 'Other connections',
+    claude: 'Claude', codex: 'Codex', github: 'GitHub', machine: 'Add a machine', keys: 'API keys',
+    connectTo: (name: string) => `Connect ${name}`, connect: 'Connect', retry: 'Try again', check: 'Check again', cancel: 'Cancel', connected: 'Connected',
+    connecting: 'Connecting…', disconnected: 'Not connected', checking: 'Checking…', installing: 'Installing…',
+    open: (name: string) => `Sign in to ${name}`, copyOpen: (name: string) => `Copy code and open ${name}`,
+    copy: 'Copy command', copied: 'Copied', manual: 'Select and copy the command below.',
+    pair: 'Paste this command in Terminal on the new machine. It works once, for one hour.',
+    waiting: 'Waiting for approval', code: 'Code from Claude', key: 'API key', create: 'Create a key', paste: 'Paste', submit: 'Verify',
+    install: 'Installation failed. Check this machine’s internet connection.',
+    expired: 'This request expired.', signIn: 'Sign-in didn’t finish.', refused: 'The provider rejected this key.',
+    unknown: 'Couldn’t verify the connection.', address: 'This machine needs an HTTPS address that the other machine can reach.',
+    ssh: 'Enable remote login (SSH) on this machine first.', lost: 'Sign in again.', busy: 'Finish signing in on the other device.',
+    offline: 'Offline', off: 'Off', failed: 'Installation stopped', reconnect: 'Reconnect', issue: 'Couldn’t reach weevils.',
+  },
+  fr: {
+    title: 'Connexions', settings: 'Réglages', welcome: 'Bienvenue sur weevils', skip: 'Plus tard', next: 'Continuer',
+    choose: 'Choisis une IA pour commencer', ai: 'Assistants IA', machines: 'Machines', other: 'Autres connexions',
+    claude: 'Claude', codex: 'Codex', github: 'GitHub', machine: 'Ajouter une machine', keys: 'Clés API',
+    connectTo: (name: string) => `Connecter ${name}`, connect: 'Connecter', retry: 'Réessayer', check: 'Revérifier', cancel: 'Annuler', connected: 'Connecté',
+    connecting: 'Connexion…', disconnected: 'Non connecté', checking: 'Vérification…', installing: 'Installation…',
+    open: (name: string) => `Se connecter à ${name}`, copyOpen: (name: string) => `Copier le code et ouvrir ${name}`,
+    copy: 'Copier la commande', copied: 'Copié', manual: 'Sélectionne et copie la commande ci-dessous.',
+    pair: 'Colle cette commande dans le terminal de la nouvelle machine. Elle est valable une heure, pour une seule utilisation.',
+    waiting: 'En attente de ton accord', code: 'Code de Claude', key: 'Clé API', create: 'Créer une clé', paste: 'Coller', submit: 'Vérifier',
+    install: 'Installation impossible. Vérifie la connexion Internet de cette machine.',
+    expired: 'Cette demande a expiré.', signIn: 'La connexion a échoué.', refused: 'Le fournisseur a refusé cette clé.',
+    unknown: 'Connexion impossible à vérifier.', address: 'Cette machine a besoin d’une adresse HTTPS accessible depuis l’autre machine.',
+    ssh: 'Active d’abord la connexion à distance (SSH) sur cette machine.', lost: 'Reconnecte-toi.', busy: 'Termine la connexion sur l’autre appareil.',
+    offline: 'Hors ligne', off: 'Désactivée', failed: 'Installation interrompue', reconnect: 'Reconnecter', issue: 'weevils est inaccessible.',
+  },
+})

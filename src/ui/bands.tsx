@@ -16,6 +16,7 @@ import { automationRun, looseInSideBar } from '../../shared/loose.ts'
 import { api } from '../api'
 import { tr, useT } from '../i18n'
 import M from '../i18n/bands'
+import ConnectionsM from '../i18n/connections'
 import AKM from '../i18n/agent-keys'
 import VM from '../i18n/version'
 import D from '../i18n/devil'
@@ -722,6 +723,7 @@ export function FootBand({ toNext = true, factory = false, mark }: { toNext?: bo
         <span className="chars meta strong">{offline ? <WeevilMark label={t.reconnecting} /> : null}</span>
       </div>
       <Collapse open={!folded}>
+      {snap.setup?.connections && <Line ch="+" onClick={() => push({ kind: 'connections' })}>{tr(ConnectionsM).title}</Line>}
       {!factory && snap.machines.length > 0 && (
         <Line ch="@" value={snap.machines.length === 1 ? (snap.machines[0].online === false ? `${snap.machines[0].name} · ${t.offline}` : snap.machines[0].name) : machinesMeta(snap.machines)} onClick={() => push({ kind: 'machine', projectId: '' })}>
           {t.machines}

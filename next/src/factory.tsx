@@ -9,6 +9,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSPropert
 import type { BandPage, Optimizer, Project, Session, Snapshot } from '../../shared/api.ts'
 import type { InfraDetail } from '../../shared/infra.ts'
 import { drawerShown, FACTORY_ONLY, type Drawer } from '../../shared/drawers.ts'
+import { connectionKeys } from '../../shared/connections.ts'
 import { KEYS, type Brand, type FactoryIntel, type FactoryMachine, type FactoryView } from '../../shared/your-factory.ts'
 import { useT } from '../../src/i18n/index.ts'
 import LoadingMessages from '../../src/i18n/loading.ts'
@@ -623,6 +624,8 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
     ...KEYS.filter((k) => !has.has(`key:${k.name}`)).map((k) => ({ id: `key:${k.name}`, name: k.label, brand: k.brand })),
   ]
   const add = (id: string) => {
+    const initial = id.replace(/^key:/, '')
+    if (snap.setup?.connections && (id === 'codex' || connectionKeys.some(k => k.name === initial))) return page({ kind: 'connections', initial })
     toBoss()
     if (id.startsWith('key:')) { focusBoss({ flash: false }); void openKey(id.slice(4)) }
     else askSetup(id === 'account' ? 'account' : 'codex')
@@ -654,7 +657,7 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
       <Collapse open={offMOpen}>
         {inactiveM.map((m) => machineBand(m, step(mOpen && offMOpen)))}
       </Collapse>
-      <PlusBand step={step(mOpen)} label="Add a machine" open={addingMachine} onClick={() => setAddingMachine((a) => !a)} />
+      <PlusBand step={step(mOpen)} label="Add a machine" open={addingMachine} onClick={() => snap.setup?.connections ? page({ kind: 'connections', initial: 'machine' }) : setAddingMachine((a) => !a)} />
       <Collapse open={addingMachine}>
         <AddMachine step={step(mOpen && addingMachine)} toBoss={toBoss} />
       </Collapse>

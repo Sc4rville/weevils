@@ -39,6 +39,7 @@ import { FsFilePage, FsPage, InfraPage, UsagePage } from './infra'
 import { RelayPage, SessionRelay } from './relay'
 import { ThreadPage, WeevbookPage, threadsOn } from './threads'
 import { listFiles } from './repofiles'
+import { ConnectionsPage } from './connections'
 import { OwnSetupPage } from './own-setup'
 import { useThreadAsk } from './askthread'
 import { durLong, status, toolName } from './format'
@@ -85,6 +86,7 @@ export function PageView({ page }: { page: Page }) {
       return <FilesPage projectId={page.projectId} repo={page.repo} dir={page.dir} />
     case 'file':
       return <FilePage projectId={page.projectId} repo={page.repo} path={page.path} line={page.line} />
+    case 'connections': return <ConnectionsPage initial={page.initial} />
     case 'own-files':
       return page.dir || page.tech ? <OwnFilesPage dir={page.dir} /> : <OwnSetupPage />
     case 'own-file':

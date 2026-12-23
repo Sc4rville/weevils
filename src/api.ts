@@ -98,6 +98,8 @@ function createOptimizer(): Promise<{ item: Optimizer }> {
 }
 
 export const api = {
+  connections: () => call<import('../shared/connections').Connection[]>('GET', '/api/connections'),
+  connect: (body: import('../shared/connections').ConnectionRequest) => call<import('../shared/connections').Connection>('POST', '/api/connections', body),
   /** Settings → Version: this weevils' version, the one before, how new ones come (server/updates.ts). */
   updates: () => call<UpdateInfo>('GET', '/api/updates'),
   /** What waits for the next version, on weevils' author's install (server/release-notes.ts). */
@@ -174,7 +176,7 @@ export const api = {
   pinRepo: (repo: string, pinned: boolean) => call<{ ok: true }>('POST', '/api/github/pin', { repo, pinned }),
   newRepo: (name: string, description: string) => call<{ name: string }>('POST', '/api/github/repos', { name, description }),
   devil: (text: string) => call<{ id: string }>('POST', '/api/devil', { text }),
-  setupWelcome: (device: Device) => call<{ ok: true; mid?: string }>('POST', '/api/setup/welcome', { device }),
+  setupWelcome: (device: Device, fromConnections = false) => call<{ ok: true; mid?: string }>('POST', '/api/setup/welcome', { device, fromConnections }),
   /** weevboss on another connected engine (its model picker's engine row, src/ui/model-controls.tsx BossEnginePicker). */
   setupProvider: (tool: 'claude' | 'codex', device: Device) => call<AskResult>('POST', '/api/setup/provider', { tool, device }),
   /** again: sign in once more (a session found its agent signed out), even when a login is on file. */

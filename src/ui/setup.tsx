@@ -150,7 +150,7 @@ export function useWelcome(): boolean {
     // Le fil s'ouvre sur l'accueil une fois écrit (une installation qui a déjà servi n'en a pas : rien ne s'ouvre).
     if (!welcomed) {
       setWait(true)
-      void api.setupWelcome(device()).then(
+      void api.setupWelcome(device(), snap.setup?.connections).then(
         (r) => {
           setWait(r.mid ?? null)
           if (r.mid) focusBoss({ mid: r.mid })

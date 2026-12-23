@@ -1,6 +1,7 @@
 // weevils next — weevboss full screen, a side bar for the rest, and a session that weevboss covers again from the top.
 // Built from weevils' own identity: its themes (src/styles.css tokens), icons and logo, its message renderer (Prose),
 // the green working star, the magenta automation loop, bold for what is active. Data: the same /api, nothing faked.
+import { ConnectionsPage } from '../../src/ui/connections'
 import '../../src/styles.css'
 import '../../src/ui/dress.css'
 import '../../src/ui/living-link.css'
@@ -805,6 +806,7 @@ const PANE = {
 }
 
 function App() {
+  const [started, setStarted] = useState(false)
   const [auth, login, logout, authInfo] = useAuth()
   const { snap, offline } = useSnapshot(auth === 'in')
   // Unread rows (unread.ts): the first snapshot ever on this device makes everything in it read.
@@ -991,8 +993,10 @@ function App() {
   const push = useCallback((p: NxPage, fromSide = false) => {
     if (p.kind === 'calm') return
     if (p.kind === 'session' && (fromSide || !pagesRef.current.length)) { open(p.id, fromSide); return }
+    // On a phone the drawer covers the stage. Reveal Connections on the very tap that opens it.
+    if (p.kind === 'connections' && !sideBeside) setSide(false)
     setPages((s) => [...s, { p, side: fromSide }])
-  }, [open])
+  }, [open, setSide, sideBeside])
   // A photo you sent shows as a small thumbnail in your message (next.css .user-photo); a tap opens it whole in the
   // app's own viewer (foryou.tsx MediaPage: on the page's colour, back with the chevron or a swipe right) rather
   // than in a new browser tab.
@@ -1153,6 +1157,11 @@ function App() {
     // The app's « open the automations » (its drawer): in next, the side bar on its Autonomous section.
     expanded: null, setExpanded: () => {}, h24Open: false, setH24Open: (v) => { if (v) toAutos({ ...reach, showThread: () => {} }) },
     theme, setTheme, refresh: () => {}, logout,
+  }
+
+  if (ctx.snap.setup?.connections && !ctx.snap.setup.welcomed && !started && !session && !pages.length) {
+    const finish = () => setStarted(true)
+    return <Ctx.Provider value={{ ...ctx, back: finish }}><ConnectionsPage finish={finish} /></Ctx.Provider>
   }
 
   return (

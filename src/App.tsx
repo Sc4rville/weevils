@@ -1,5 +1,6 @@
 import { mainProjectRank, selfProject } from './ui/recursive-identity'
 import { projectInSideBar } from '../shared/side-bar-projects'
+import { ConnectionsPage } from './ui/connections'
 import { pageLink, pageOfHash } from '../shared/pages'
 import { automationRun, looseInSideBar } from '../shared/loose'
 import { MODEL_CONTROL_EVENT } from './model-controls'
@@ -87,6 +88,7 @@ function initialTheme(): Theme {
 }
 
 export default function App() {
+  const [started, setStarted] = useState(false)
   const live = useLive()
   const t = useT(M)
   const devil = useDevil(!!live.snap?.devil?.enabled)
@@ -533,6 +535,11 @@ export default function App() {
     setTheme,
     refresh: live.refresh,
     logout,
+  }
+
+  if (ctx.snap.setup?.connections && !ctx.snap.setup.welcomed && !started && !stack.length) {
+    const finish = () => setStarted(true)
+    return <Ctx.Provider value={{ ...ctx, back: finish }}><ConnectionsPage finish={finish} /></Ctx.Provider>
   }
 
   return (

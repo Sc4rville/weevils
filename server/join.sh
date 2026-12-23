@@ -21,7 +21,7 @@ main() {
   case "${LC_ALL:-${LANG:-}}" in fr*) fr=1 ;; esac
   say() { if [ "$fr" = 1 ]; then printf '%s\n' "$1" >&2; else printf '%s\n' "$2" >&2; fi; }
   case "$code" in
-    '' | *[!A-Za-z0-9_-]*) say "Il faut la ligne entière donnée par weevboss (elle finit par un code)." "This needs the whole line from weevboss (it ends with a code)."; exit 1 ;; # i18n-ignore
+    '' | *[!A-Za-z0-9_-]*) say "Copie la commande entière dans Réglages → Connexions." "Copy the entire command from Settings → Connections."; exit 1 ;; # i18n-ignore
   esac
   shift || true
   while [ $# -gt 0 ]; do
@@ -65,7 +65,7 @@ main() {
   [ -f "$conf/vault-deploy" ] || ssh-keygen -q -t ed25519 -N '' -C weevils-vault -f "$conf/vault-deploy" </dev/null
   name=$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo computer)
   reply=$(curl -fsS --data-urlencode "id=$name" --data-urlencode "key=$(cat "$key.pub")" --data-urlencode "vault=$(cat "$conf/vault-deploy.pub")" "$base/api/join/$code" </dev/null) || {
-    say "Ce code a expiré ou a déjà servi : demande une nouvelle ligne à weevboss." "This code has expired or was already used: ask weevboss for a new line." # i18n-ignore
+    say "Impossible de rejoindre cette machine. Copie une nouvelle commande dans Réglages → Connexions." "Couldn’t join this machine. Copy a new command from Settings → Connections." # i18n-ignore
     exit 1
   }
   field() { sed -n "s/^$1=//p" <<<"$reply" | head -1; }

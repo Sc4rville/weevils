@@ -75,6 +75,8 @@ describe('asking the provider', () => {
     expect(await checkKey('OPENAI_API_KEY', 'sk-x', answering(200, seen))).toBe('ok')
     expect(seen.url).toBe('https://api.openai.com/v1/models')
     expect(seen.headers).toEqual({ authorization: 'Bearer sk-x' })
+    expect(await checkKey('XAI_API_KEY', 'example', answering(200, seen))).toBe('ok')
+    expect(seen.url).toBe('https://api.x.ai/v1/api-key')
     expect(await checkKey('OPENAI_API_KEY', 'sk-x', answering(401))).toBe('refused')
     // A key limited to other rights, a provider that is down: never taken for a « no ».
     expect(await checkKey('OPENAI_API_KEY', 'sk-x', answering(403))).toBe('unknown')

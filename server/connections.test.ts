@@ -21,7 +21,7 @@ function setup(over: Partial<ConnectionDrivers> = {}) {
     probe: async () => 'refused', save: vi.fn(), ...over,
   }
   const registry = new Connections(d)
-  const read = async (id: string, who = 'phone') => (await registry.list(who)).find(x => x.id === id)
+  const read = async (id: string, who = 'phone') => (await registry.list(who, true)).find(x => x.id === id)
   const start = (id: string) => registry.act('phone', { id, action: 'connect' })
   const cancel = (id: string) => registry.act('phone', { id, action: 'cancel' })
   const submit = (id: string, value: string) => registry.act('phone', { id, action: 'submit', value })
@@ -115,6 +115,15 @@ it('revokes an unused line on cancellation, hides a spent one and never reuses i
   await vi.waitFor(async () => expect(await read('machine')).toMatchObject({ step: { kind: 'pair' } }))
   open = false
   expect(await read('machine')).toEqual({ id: 'machine', status: 'disconnected', action: 'connect' })
+})
+
+it('only checks saved API keys when the person opens that section', async () => {
+  const probe = vi.fn(async () => 'ok' as const)
+  const { registry } = setup({ key: name => name === key ? 'fixture' : '', probe })
+  await registry.list('phone')
+  expect(probe).not.toHaveBeenCalled()
+  await registry.list('phone', true)
+  expect(probe).toHaveBeenCalledExactlyOnceWith(key, 'fixture')
 })
 
 it('accepts only known keys, checks local values first and never returns their contents', async () => {

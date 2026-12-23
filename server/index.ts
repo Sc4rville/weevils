@@ -1640,10 +1640,10 @@ const routes: [string, RegExp, Handler][] = [
   }],
   ['POST', /^\/api\/devil$/, async (req, res) => json(res, 200, await w.devil(String((await readBody(req)).text ?? '')))],
   // Never through the outbox or a local agent. Challenges belong to this signed-in browser.
-  ['GET', /^\/api\/connections$/, async (req, res) => {
+  ['GET', /^\/api\/connections$/, async (req, res, url) => {
     if (!hasRealDevice(req)) return json(res, 403, { error: tr(M).signInRequired })
     res.setHeader('Cache-Control', 'no-store')
-    json(res, 200, await setup.connections.list(cookieToken(req)!))
+    json(res, 200, await setup.connections.list(cookieToken(req)!, url.searchParams.get('keys') === '1'))
   }],
   ['POST', /^\/api\/connections$/, async (req, res) => {
     if (!hasRealDevice(req) || !req.headers['content-type']?.startsWith('application/json')) return json(res, 403, { error: tr(M).signInRequired })

@@ -63,10 +63,10 @@ export function ConnectionsPage({ finish, initial }: { finish?: () => void; init
   const load = useCallback(async () => {
     const n = ++revision.current
     try {
-      const rows = await api.connections()
+      const rows = await api.connections(!!showKeys)
       if (n === revision.current) { setItems(rows); setError(false) }
     } catch { if (n === revision.current) setError(true) }
-  }, [])
+  }, [showKeys])
   const members = items?.find(x => x.id === 'machine')?.members?.filter(m => !snap.machines.some(live => live.id === m.id))
   const pending = members?.some(m => m.status === 'installing') || items?.some(x => x.status === 'connecting' || (x.status === 'broken' && x.reason === 'busy'))
   useEffect(() => {
@@ -147,7 +147,8 @@ export function ConnectionsPage({ finish, initial }: { finish?: () => void; init
       <div className="in label">{t.other}</div>
       {row('github')}
       <Line ch="#" go={null} value={<Icon name="chevron" dir={showKeys ? 'up' : 'down'} />} onClick={() => setKeys(!showKeys)}>{t.keys}</Line>
-      {showKeys && connectionKeys.map(k => row(k.name))}
+      {showKeys && (items.some(x => connectionKeys.some(k => k.name === x.id))
+        ? connectionKeys.map(k => row(k.name)) : <WeevilLoading />)}
     </div>}
   </Shell>
 }

@@ -98,7 +98,7 @@ function createOptimizer(): Promise<{ item: Optimizer }> {
 }
 
 export const api = {
-  connections: () => call<import('../shared/connections').Connection[]>('GET', '/api/connections'),
+  connections: (keys = false) => call<import('../shared/connections').Connection[]>('GET', keys ? '/api/connections?keys=1' : '/api/connections'),
   connect: (body: import('../shared/connections').ConnectionRequest) => call<import('../shared/connections').Connection>('POST', '/api/connections', body),
   /** Settings → Version: this weevils' version, the one before, how new ones come (server/updates.ts). */
   updates: () => call<UpdateInfo>('GET', '/api/updates'),

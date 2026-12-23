@@ -150,9 +150,11 @@ export class Connections {
     return { id, ...(id === 'machine' && this.members ? { members: this.members() } : {}), ...e.state, action: action[e.state.status] }
   }
 
-  async list(owner: string): Promise<Connection[]> {
+  async list(owner: string, includeKeys = false): Promise<Connection[]> {
     // A provider can take seconds to answer. Keep pairing and unrelated rows usable meanwhile.
-    const checks = [...this.entries.values()].filter(e => !e.run && (!e.checked || Date.now() - e.checked > 60_000))
+    // Opening the main screen alone should never send a stored API key to a provider.
+    const visible = [...this.entries].filter(([id, e]) => includeKeys || e.run || !connectionKeys.some(k => k.name === id))
+    const checks = visible.map(([, e]) => e).filter(e => !e.run && (!e.checked || Date.now() - e.checked > 60_000))
     if (checks.length) {
       let timer: NodeJS.Timeout | undefined
       await Promise.race([
@@ -161,7 +163,7 @@ export class Connections {
       ])
       clearTimeout(timer)
     }
-    return [...this.entries].map(([id, e]) => this.view(id, e, owner))
+    return visible.map(([id, e]) => this.view(id, e, owner))
   }
 
   private check(e: Entry) {

@@ -1,6 +1,6 @@
 import { KEYS } from './your-factory.ts'
 
-export const connectionKeys = KEYS.filter(k => k.name !== 'XAI_API_KEY') // Only providers with a read-only probe.
+export const connectionKeys = KEYS
 export type Account = 'claude' | 'codex' | 'github'
 export type ConnectionIssue = 'install' | 'expired' | 'signIn' | 'refused' | 'unknown' | 'address' | 'ssh' | 'lost' | 'busy'
 export type ConnectionStep =

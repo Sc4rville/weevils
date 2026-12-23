@@ -98,6 +98,7 @@ const bearer = (v: string) => ({ authorization: `Bearer ${v}` })
 /** One cheap read per provider that says whether a key is accepted. Only a clear refusal counts (401, or what the
  *  provider answers for a bad key): a key limited to other rights, a provider that is down, are not a « no ». */
 const PROBES: Record<string, Probe> = {
+  XAI: { url: 'https://api.x.ai/v1/api-key', headers: bearer },
   OPENAI: { url: 'https://api.openai.com/v1/models', headers: bearer },
   ANTHROPIC: { url: 'https://api.anthropic.com/v1/models?limit=1', headers: (v) => ({ 'x-api-key': v, 'anthropic-version': '2023-06-01' }) },
   GEMINI: { url: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', headers: (v) => ({ 'x-goog-api-key': v }), bad: [400, 401, 403] },

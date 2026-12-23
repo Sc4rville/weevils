@@ -2,6 +2,13 @@
 
 A short summary of what changed after the first working version.
 
+## 2026-12-23 — Connections
+
+### Set up weevils before signing in to an AI
+
+- On first launch or in Settings → Connections, copy a one-time command to add a machine. You can watch it install from your phone.
+- Connect Claude, Codex or GitHub directly. API keys go in a masked field and are checked before saving.
+
 ## 2026-12-23 — Dictate, then edit or send
 
 Tap the mic once to start. While recording, ✓ adds your words to the draft, ↑ sends both together and × discards

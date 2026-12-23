@@ -101,13 +101,16 @@ if (pick !== 'none') {
     const row = (await (await fetch('/api/connections')).json()).find(r => r.id === id)
     return row && (row.status === 'connected' || row.status === 'broken' || ['device', 'oauth'].includes(row.step?.kind))
   }, pick === 'chatgpt' ? 'codex' : 'claude', { timeout: 90_000 })
-  const challenge = phone.locator('.connection-step')
-  if (await challenge.count()) await phone.addStyleTag({ content: '.connection-step { visibility: hidden !important }' })
+  const state = await phone.evaluate(async id => {
+    const row = (await (await fetch('/api/connections')).json()).find(r => r.id === id)
+    return row?.status
+  }, pick === 'chatgpt' ? 'codex' : 'claude')
+  if (state !== 'connected' && state !== 'connecting') problems.push('sign-in did not reach provider approval')
   after = (await thread(pc)).join('\n\n')
   s1 = await snap(pc)
   await sleep(3000)
-  await phone.screenshot({ path: path.join(out, 'after-tap-phone.png') })
-  await pc.screenshot({ path: path.join(out, 'after-tap-pc.png') })
+  await phone.screenshot({ path: path.join(out, 'after-tap-phone.png'), mask: [phone.locator('.connection-step')] })
+  await pc.screenshot({ path: path.join(out, 'after-tap-pc.png'), mask: [pc.locator('.connection-step')] })
   check('a step counter after the tap', after, /step \d+ of \d+/i)
   check('relay or resume words after the tap', after, /relay|relais|takes over|prend le relais/i)
 }

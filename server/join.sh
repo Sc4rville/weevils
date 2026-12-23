@@ -45,7 +45,7 @@ main() {
     [ "$(id -u)" = 0 ] || elevate=sudo
     if command -v apt-get >/dev/null; then
       $elevate apt-get update -qq </dev/null
-      $elevate apt-get install -y -qq openssh-client </dev/null
+      $elevate apt-get install -y -qq -o DPkg::Lock::Timeout=180 openssh-client </dev/null
     elif command -v dnf >/dev/null; then $elevate dnf install -y openssh-clients </dev/null
     elif command -v pacman >/dev/null; then $elevate pacman -S --noconfirm --needed openssh </dev/null
     elif command -v apk >/dev/null; then $elevate apk add openssh-client openssh-keygen </dev/null

@@ -507,7 +507,8 @@ PM=''
 IS_WSL=0
 APT_UPDATED=0
 # An existing config file (a Caddyfile already there…) is always kept, never asked about.
-APT_KEEP='-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold'
+# A security update or the capture browser may already be installing libraries.
+APT_KEEP='-o DPkg::Lock::Timeout=180 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold'
 # quiet cmd… — runs a noisy command out of sight. When it fails its output goes to ~/.cache/weevils/step.log and the
 # command is noted (QUIET_CMD), for the plain sentence the installer ends on if that stops it.
 QUIET_CMD=''
@@ -1146,8 +1147,8 @@ service() {
 
 # Caddy from its official apt repo (Debian, Ubuntu).
 caddy_apt() {
-  pkg_install debian-keyring debian-archive-keyring apt-transport-https gnupg
-  curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | $SUDO gpg --batch --yes --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+  pkg_install debian-keyring debian-archive-keyring apt-transport-https gnupg || return 1
+  curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | $SUDO gpg --batch --yes --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg || return 1
   curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt | $SUDO tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
   APT_UPDATED=0
   pkg_install caddy

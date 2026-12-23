@@ -2,11 +2,16 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-89 · 2026-12-23 · Pins are the person's own: nothing pins a repo by itself. The side bar (next and classic) shows a pinned project always; an unpinned one only while one of its conversations works and 15 minutes after,
+- **Why:** The auto-pin rule pinned every repo met in use, so projects the person never pinned showed as pinned (reported 23 Dec)
+- **From:** claude (session 3c5be794)
+- **Status:** active, replaces D-88
+
 ## D-88 · 2026-12-23 · In next's side bar, a project whose conversation works or waits on you always shows, pinned or not; pins decide only what shows at rest
 - **Why:** A conversation weevboss started on an unpinned repo had no band to reach it (reported 22 Dec)
 - **Instead of:** Only pinned repos show, whatever their conversations do (2026-11-26)
 - **From:** claude (session 3c5be794)
-- **Status:** active
+- **Status:** superseded by D-89 (2026-12-23)
 
 ## D-87 · 2026-12-18 · Answer direct questions beside ongoing work in Next
 - **Why** A quick question about progress should leave the main task and the next draft intact.

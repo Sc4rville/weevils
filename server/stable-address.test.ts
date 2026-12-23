@@ -81,6 +81,21 @@ describe('the stable address in weevils', () => {
     }
   })
 
+  it('keeps the existing phone origin on two independently authenticated relays and closes both', async () => {
+    const url = 'https://app.example.test'
+    const env = {
+      WEEVILS_LEAD_VAULT: '1', WEEVILS_LINK_HANDLE: 'mobile', WEEVILS_LINK_TOKEN: 'primary',
+      WEEVILS_LINK_RELAY: 'https://relay.example.test', WEEVILS_LINK_RELAY_ALT: 'https://other.example.test',
+      WEEVILS_LINK_TOKEN_ALT: 'secondary',
+    }
+    const t = setup({ publicUrl: url, env })
+    await t.a.start()
+    expect(t.links.map(l => [l.url, l.token])).toEqual([[url, 'primary'], [url, 'secondary']])
+    expect(t.calls).toEqual([])
+    t.a.stop()
+    expect(t.links.every(l => l.stopped)).toBe(true)
+  })
+
   it('stays on the quick tunnel when the relay cannot be reached', async () => {
     const t = setup({ publicUrl: TUNNEL, down: true })
     await t.a.start()

@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url'
 import { LEASE_MS, MARGIN_MS } from './lead-lease.ts'
 import type { Ticket } from './lead-vault.ts'
 
+export const sharedSetting = /^WEEVILS_(USER_NAME|LANG|THREADS|PUBLIC_URL|LINK_(HANDLE|TOKEN(?:_ALT)?|RELAY(?:_ALT)?)|GH_OWNER|OWN_NAME|PROVIDER|QUICK_MODEL|TTS_(RATE|VOICE_EN|VOICE_FR)|BOSS_PROACTIVE|SPEED_MODE|DONE_AFTER_MIN|KILL_AFTER_MIN|SHIPPED_BRANCHES)$/
+
 export function acquire(data: string, me: string): Ticket | null {
   if (process.argv[1] !== fileURLToPath(new URL('./index.ts', import.meta.url))) return null
   const candidate = path.join(data, 'lead/candidate')

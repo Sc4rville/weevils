@@ -5,6 +5,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { DatabaseSync, backup } from 'node:sqlite'
 import { git, githubRepo, mktree, NEUTRAL, open, seal, sha256, text, writeBlob } from './weevbook/vault.ts'
+import { sharedSetting } from './lead-boot.ts'
 import { mergeState } from './lead-mirror.ts'
 
 export interface Location {
@@ -15,9 +16,8 @@ export interface Location {
   key: Buffer
 }
 const folders = new Set(('boss auto automation-configs orchestrateur pages made-pages page-src reports foryou-posters media inbox shows shots voice-archive outbox notes titles side-talk-topics session-inputs session-starts').split(' '))
-const files = /^(?:state|prefs|setup|theme|think|tokens|push|push-sent|foryou(?:[-.][\w.-]+)?|optimizers|automation-adoption-backup|talks|sleep|money-cap|spend-ledger|cost-ledger|cost|tempo|tempo-state|page-band|session-names|session-questions|session-side-talks|message-origins|weevbook-consent|thread-digests|repo-blurbs(?:\.en)?|tour|hints|relay|whats-new|quote-lines)\.jsonl?$/
+const files = /^(?:state|prefs|setup|threads-on|quota-continuity|brief-says|devil|theme|think|tokens|push|push-sent|foryou(?:[-.][\w.-]+)?|optimizers|automation-adoption-backup|talks|sleep|money-cap|spend-ledger|cost-ledger|cost|tempo|tempo-state|page-band|session-names|session-questions|session-side-talks|message-origins|weevbook-consent|thread-digests|repo-blurbs(?:\.en)?|tour|hints|relay|whats-new|quote-lines)\.jsonl?$/
 const config = new Set(['memory.json', 'secret', 'vapid.json', 'env'])
-const shared = /^WEEVILS_(USER_NAME|LANG|PUBLIC_URL|LINK_(HANDLE|TOKEN|RELAY)|GH_OWNER|OWN_NAME|PROVIDER|QUICK_MODEL|TTS_(RATE|VOICE_EN|VOICE_FR)|BOSS_PROACTIVE|SPEED_MODE|DONE_AFTER_MIN|KILL_AFTER_MIN|SHIPPED_BRANCHES)$/
 const chunk = 8 << 20
 type Part = { stamp?: string; name: string; offset: number; length: number; mode: number; time: number }
 type Pack = { digest: string; blob: string; parts: Part[] }
@@ -36,7 +36,7 @@ function allowed(name: string) {
 
 function settings(file: string) {
   const lines = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n') : []
-  const portable = (l: string) => shared.test(l.split('=')[0].trim())
+  const portable = (l: string) => sharedSetting.test(l.split('=')[0].trim())
   return { local: lines.filter(l => !portable(l)), common: lines.filter(portable) }
 }
 
@@ -99,6 +99,7 @@ export async function snapshot(o: Location, previous?: string) {
     large.set(part.name, list)
   }
   const packs: Pack[] = []
+  const savedPages = new Set<string>()
   let parts: Part[] = [], buffers: Buffer[] = [], size = 0
   async function flush() {
     if (!parts.length) return
@@ -111,7 +112,7 @@ export async function snapshot(o: Location, previous?: string) {
   async function add(name: string, file: string) {
     if (!allowed(name)) throw new Error('invalid_source')
     const st = fs.lstatSync(file)
-    if (!st.isFile()) throw new Error('unexpected_source')
+    if (!st.isFile() || st.nlink !== 1) throw new Error('unexpected_source')
     const env = name === 'config/env' ? Buffer.from(settings(file).common.join('\n')) : null
     const stamp = st.size >= 256 * 1024 && name.startsWith('data/') && name !== 'data/weevils.db'
       ? [st.dev, st.ino, st.ctimeMs, st.mtimeMs, st.size].join('/') : undefined
@@ -140,12 +141,35 @@ export async function snapshot(o: Location, previous?: string) {
   async function visit(dir: string, prefix: string) {
     for (const d of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       if (/^(\.git|node_modules|\.env(?:\..*)?)$|\.(tmp|lock|pid|sock|pem|key)$/.test(d.name)) continue
+      if (prefix === 'data/pages/.saved' && !savedPages.has(d.name)) continue
+      if (prefix.startsWith('data/pages/.saved/') && (d.name.startsWith('.') ||
+        (d.isFile() && !/\.(?:html?|css|m?js|svg|txt|md|markdown|woff2?|pdf|ico|png|jpe?g|gif|webp|avif|mp[34]|mov|webm|wav|ogg)$/i.test(d.name)))) continue
       const abs = path.join(dir, d.name), name = prefix + '/' + d.name
       if (d.isDirectory() && (prefix !== 'data' || folders.has(d.name))) {
         if (prefix === 'data') await flush()
         await visit(abs, name)
         if (prefix === 'data') await flush()
-      } else if (d.isFile() && allowed(name) && name !== 'data/weevils.db') await add(name, abs)
+      } else if (d.isFile() && fs.lstatSync(abs).nlink === 1 && allowed(name) && name !== 'data/weevils.db') await add(name, abs)
+    }
+  }
+  // A published static page may live in a scratch directory or an untracked build
+  // under a project. Copy only its web files, never a project tree, Git or credentials.
+  const registry = path.join(o.data, 'pages/index.json')
+  if (fs.existsSync(registry) && fs.realpathSync(registry) === registry) {
+    for (const page of JSON.parse(fs.readFileSync(registry, 'utf8'))) {
+      if (!/^[a-z0-9-]{1,80}$/.test(page.slug ?? '') || !page.root || page.build || !fs.existsSync(page.root)) continue
+      const rel = path.relative(o.data, page.root).split(path.sep)
+      if (page.root === path.join(o.data, 'pages/.saved', page.slug)) {
+        savedPages.add(page.slug)
+        continue
+      }
+      const project = path.relative(o.projects, page.root).split(path.sep)
+      if (!['work', 'verification', 'release-pages', 'relay-installs', 'cli-motion', 'adaptive-preview', 'artifacts', 'presentations', 'private-previews'].includes(rel[0])
+        && !(project.length > 1 && validName(project[0]))) continue
+      if (fs.realpathSync(page.root) !== page.root) continue
+      await flush()
+      await visit(page.root, 'data/pages/.saved/' + page.slug)
+      await flush()
     }
   }
   await visit(o.data, 'data')
@@ -176,6 +200,12 @@ export async function snapshot(o: Location, previous?: string) {
 export async function restoreSnapshot(o: Location, state: string, verifyOnly = false) {
   const index = await readIndex(o, state)
   const tmp = fs.mkdtempSync(path.join(o.data, 'lead', 'incoming-'))
+  try {
+    return await unpack(o, index, tmp, verifyOnly)
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }) }
+}
+
+async function unpack(o: Location, index: Index, tmp: string, verifyOnly: boolean) {
   const staged = (n: string) => path.join(tmp, n)
   for (const p of index.packs) {
     if (!validOid(p.blob)) throw new Error('invalid_pack')
@@ -195,10 +225,7 @@ export async function restoreSnapshot(o: Location, state: string, verifyOnly = f
   }
   const env = path.join(o.config, 'env')
   if (!fs.statSync(staged('config/secret')).size || !fs.existsSync(staged('config/env'))) throw new Error('missing_identity')
-  if (verifyOnly) {
-    fs.rmSync(tmp, { recursive: true })
-    return index
-  }
+  if (verifyOnly) return index
   fs.writeFileSync(staged('config/env'), [...settings(env).local, ...settings(staged('config/env')).common, ''].join('\n'))
   const app = staged('data/state.json')
   if (fs.existsSync(app)) {
@@ -213,6 +240,18 @@ export async function restoreSnapshot(o: Location, state: string, verifyOnly = f
       for (const k of ['data', 'projects'] as const) if (v === index[k] || v.startsWith(index[k] + '/')) return o[k] + v.slice(index[k].length)
       return v
     })))
+  }
+  const registry = staged('data/pages/index.json')
+  if (fs.existsSync(registry)) {
+    const pages = JSON.parse(fs.readFileSync(registry, 'utf8'))
+    for (const page of pages) {
+      // Library links are deliberately absent. Rebuild them on first view.
+      if (page.build?.type === 'library') page.build.at = 0
+      if (!/^[a-z0-9-]{1,80}$/.test(page.slug ?? '') || !page.entry || path.basename(page.entry) !== page.entry) continue
+      const rel = path.join('pages/.saved', page.slug)
+      if (fs.existsSync(staged(path.join('data', rel, page.entry)))) page.root = path.join(o.data, rel)
+    }
+    fs.writeFileSync(registry, serial(pages))
   }
   const aside = fs.mkdtempSync(path.join(o.data, 'lead', 'before-'))
   const moves: [string, string][] = []
@@ -240,6 +279,5 @@ export async function restoreSnapshot(o: Location, state: string, verifyOnly = f
     for (const [a, b] of moves.reverse()) fs.renameSync(b, a)
     throw e
   }
-  fs.rmSync(tmp, { recursive: true })
   return index
 }

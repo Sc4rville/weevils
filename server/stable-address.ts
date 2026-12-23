@@ -50,6 +50,7 @@ const random = () => crypto.randomBytes(3).readUIntBE(0, 3).toString(36).padStar
 
 export class StableAddress {
   private link: Pick<StableLink, 'start' | 'stop' | 'status'> | null = null
+  private backup: Pick<StableLink, 'start' | 'stop' | 'status'> | null = null
   private d: AddressDeps
   private claiming: Promise<ClaimResult> | null = null
   constructor(d: AddressDeps) {
@@ -61,7 +62,9 @@ export class StableAddress {
   }
 
   status(): AddressStatus {
-    const s = this.link?.status()
+    const primary = this.link?.status()
+    const alt = this.backup?.status()
+    const s = primary?.state !== 'online' && alt?.state === 'online' ? alt : primary
     return s ? { state: s.state, handle: s.handle, url: s.url, relay: this.relay(), since: s.since, ...(s.error ? { error: s.error } : {}) } : { state: 'none', relay: this.relay() }
   }
 
@@ -79,7 +82,8 @@ export class StableAddress {
   }
 
   private connect(handle: string, token: string, url?: string) {
-    this.link?.stop()
+    this.stop()
+    this.backup = null
     // A private relay can map its handle to the existing public origin at its HTTPS proxy.
     const alias = this.d.env().WEEVILS_LEAD_VAULT === '1' && !!this.d.env().WEEVILS_LINK_RELAY
     const o = {
@@ -93,7 +97,16 @@ export class StableAddress {
       onRevoked: () => this.d.log?.(`the relay no longer knows ${handle}: weevils address claim <name> takes a new one`),
       ...(this.d.report ? { report: this.d.report } : {}),
     }
-    this.link = (this.d.makeLink ?? ((x) => new StableLink(x)))(o).start()
+    const make = this.d.makeLink ?? ((x) => new StableLink(x))
+    this.link = make(o).start()
+    // Both endpoints get a live connection. A managed front door polls /api/lead/door
+    // and can lose either relay without requiring any new DNS or leader election.
+    const env = this.d.env()
+    const second = env.WEEVILS_LINK_RELAY_ALT?.trim()?.replace(/\/+$/, '')
+    const secondToken = env.WEEVILS_LINK_TOKEN_ALT?.trim()
+    if (alias && second && second !== o.relay && secondToken && handle === env.WEEVILS_LINK_HANDLE) {
+      this.backup = make({ ...o, relay: second, token: secondToken }).start()
+    }
   }
 
   /**
@@ -141,8 +154,8 @@ export class StableAddress {
     if (!handle || !token) return false
     const ok = await releaseHandle(this.relay(), handle, token, this.d.fetcher)
     if (!ok) return false
-    this.link?.stop()
-    this.link = null
+    this.stop()
+    this.link = this.backup = null
     // Never claimed again by itself after a release; the public address goes too when it was that handle's.
     const url = this.d.publicUrl().replace(/\/+$/, '')
     const was = /^https:\/\//.test(url) && new URL(url).hostname.startsWith(`${handle}.`)
@@ -153,6 +166,7 @@ export class StableAddress {
   }
 
   stop() {
+    this.backup?.stop()
     this.link?.stop()
   }
 }

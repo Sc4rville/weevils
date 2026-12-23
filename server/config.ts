@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { servicePath } from './platform.ts'
-import { acquire } from './lead-boot.ts'
+import { acquire, sharedSetting } from './lead-boot.ts'
 import { leadStart } from './lead-role.ts'
 
 export const HOME = os.homedir()
@@ -51,13 +51,14 @@ export const MACHINE = {
   name: process.env.WEEVILS_MACHINE_NAME || process.env.WEEVILS_MACHINE || machine,
 }
 
-export const VAULT_FLEET = process.env.WEEVILS_LEAD === '1' && process.env.WEEVILS_LEAD_VAULT === '1'
+export const VAULT_FLEET = process.env.WEEVILS_LEAD?.trim() === '1' && process.env.WEEVILS_LEAD_VAULT === '1'
 export const fleetTicket = VAULT_FLEET ? acquire(DATA_DIR, machine) : null
 if (fleetTicket) {
-  // systemd supplied the old settings before promotion. Re-read only the portable keys.
+  // Drop vanished keys too. A revoked relay token from a previous term must not reconnect.
+  for (const name of Object.keys(process.env)) if (sharedSetting.test(name)) delete process.env[name]
   for (const line of fs.readFileSync(CONFIG_FILE, 'utf8').split('\n')) {
     const m = /^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line)
-    if (m) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')
+    if (m && sharedSetting.test(m[1])) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')
   }
 }
 // The settings the fleet's leader shares (docs/project/core-everywhere.md): written when this machine became leader,
@@ -65,7 +66,7 @@ if (fleetTicket) {
 try {
   for (const line of fs.readFileSync(path.join(CONFIG_DIR, 'fleet.env'), 'utf8').split('\n')) {
     const m = /^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line)
-    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')
+    if (m && !VAULT_FLEET && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')
   }
 } catch {
   /* never led */

@@ -57,7 +57,10 @@ it('recovers a new home with the words, removes deleted records, includes WAL an
   const a = member('source'), { data, config } = a.o
   const files = ['boss/ledger.json', 'boss/journal.jsonl', 'foryou.json', 'optimizers.json', 'pages/one/index.html', 'automation-configs/one/example', 'tokens.json']
   for (const name of files) put(data, name, '"violet"')
-  put(data, 'pages/index.json', JSON.stringify([{ root: path.join(data, 'pages/one') }]))
+  put(data, 'work/site/index.html', 'published')
+  put(data, 'work/site/.env', 'private')
+  put(data, 'pages/index.json', JSON.stringify([{ root: path.join(data, 'pages/one') },
+    { root: path.join(data, 'work/site'), slug: 'report', entry: 'index.html' }]))
   put(config, 'memory.json', '"known fact"')
   put(config, 'vault.key', 'never')
   put(data, 'local-token', 'never')
@@ -95,6 +98,9 @@ it('recovers a new home with the words, removes deleted records, includes WAL an
   expect(fs.existsSync(path.join(b.o.data, 'reports/link'))).toBe(false)
   expect(get(b.o.data, 'reports/a.txt').length).toBe(9 << 20)
   expect(JSON.parse(get(b.o.data, 'pages/index.json'))[0].root).toBe(path.join(b.o.data, 'pages/one'))
+  const published = JSON.parse(get(b.o.data, 'pages/index.json'))[1].root
+  expect(get(published, 'index.html')).toBe('published')
+  expect(fs.existsSync(path.join(published, '.env'))).toBe(false)
   const copy = new DatabaseSync(path.join(b.o.data, 'weevils.db'))
   expect(copy.prepare('SELECT * FROM messages').get()).toEqual({ body: 'violet' })
   copy.close()

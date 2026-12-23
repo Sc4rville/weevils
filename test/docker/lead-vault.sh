@@ -5,14 +5,15 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 export WEEVILS_TEST_COPIES=$(mktemp -d)
 export WEEVILS_COPY_WAIT=1 WEEVILS_COPY_RESTARTABLE=1
-net="fleet-$$"; hub="first-$$"; pc="second-$$"; edge="edge-$$"
+net="fleet-$$"; hub="first-$$"; pc="second-$$"; edge="edge-$$"; fresh="restored-$$"; primary="primary-$$"
 cleanup() {
   if [ "$?" != 0 ]; then
-    for box in "$edge" "weevils-copy-$hub" "weevils-copy-$pc"; do docker logs "$box" 2>&1 | grep -E 'fleet|lead|Error|address|relay' | tail -15 || true; done
+    for box in "$edge" "weevils-copy-$fresh" "weevils-copy-$hub" "weevils-copy-$pc"; do docker logs "$box" 2>&1 | grep -E 'fleet|lead|Error|address|relay' | tail -15 || true; done
   fi
   scripts/test-copy.sh down "$hub"
   scripts/test-copy.sh down "$pc"
-  docker rm -f "$edge" >/dev/null 2>&1 || true
+  scripts/test-copy.sh down "$fresh"
+  docker rm -f "$edge" "$primary" >/dev/null 2>&1 || true
   docker network rm "$net" >/dev/null 2>&1 || true
   rm -rf "$WEEVILS_TEST_COPIES"
 }
@@ -23,6 +24,12 @@ WEEVILS_COPY_MACHINE=second scripts/test-copy.sh up "$pc" 46233
 docker run -d --name "$edge" --network "$net" --network-alias relay.example.test -w /tmp weevils-test-copy:1 sleep infinity >/dev/null
 docker cp server "$edge:/tmp/server"
 docker cp shared "$edge:/tmp/shared"
+docker run -d --name "$primary" --network "$net" --network-alias first.example.test --network-alias relay.first.example.test -w /tmp weevils-test-copy:1 sleep infinity >/dev/null
+docker cp server "$primary:/tmp/server"
+docker cp shared "$primary:/tmp/shared"
+docker exec -d "$primary" node --input-type=module -e '
+import {startLinkRelay} from "./server/link-relay.ts"
+startLinkRelay({host:"0.0.0.0",port:4183,domain:"first.example.test",dataFile:"/tmp/relay.json"})'
 docker exec "$edge" git init --bare -q /tmp/store.git
 docker exec -d "$edge" git daemon --base-path=/tmp --export-all --enable=receive-pack /tmp/store.git
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=app.example.test' -addext 'subjectAltName=DNS:app.example.test' -keyout "$WEEVILS_TEST_COPIES/key" -out "$WEEVILS_TEST_COPIES/cert" 2>/dev/null
@@ -32,9 +39,19 @@ docker exec -d "$edge" node --input-type=module -e '
 import https from "node:https"
 import http from "node:http"
 import fs from "node:fs"
-https.createServer({key:fs.readFileSync("key"),cert:fs.readFileSync("cert")},(req,res)=>{
-  req.pipe(http.request({host:"127.0.0.1",port:4183,path:req.url,headers:{...req.headers,host:"mobile.example.test"},method:req.method}, r=>{
-    res.writeHead(r.statusCode,r.headers); r.pipe(res)
+https.createServer({key:fs.readFileSync("key"),cert:fs.readFileSync("cert")},async(req,res)=>{
+  // Probe before routing. Never replay a phone write on another upstream.
+  let host="127.0.0.1"
+  try {
+    const probe=await new Promise((resolve,reject)=>{
+      http.get({host:"first.example.test",port:4183,path:"/api/lead/door",timeout:1200,headers:{host:"mobile.first.example.test"}},r=>{
+        r.resume(); resolve(r.statusCode)
+      }).on("timeout",function(){this.destroy()}).on("error",reject)
+    })
+    if(probe===200)host="first.example.test"
+  } catch {}
+  req.pipe(http.request({host,port:4183,path:req.url,headers:{...req.headers,host:host==="first.example.test"?"mobile.first.example.test":"mobile.example.test"},method:req.method}, r=>{
+    res.writeHead(r.statusCode,{...r.headers,"x-test-relay":host}); r.pipe(res)
   }))
 }).listen(443,"127.0.0.1")
 import {startLinkRelay} from "./server/link-relay.ts"
@@ -50,12 +67,17 @@ done
 a=$WEEVILS_TEST_COPIES/$hub
 b=$WEEVILS_TEST_COPIES/$pc
 sleep 1
+first_token=$(docker exec "$edge" curl -sf -d '{"handle":"mobile"}' http://relay.first.example.test:4183/v1/claim | jq -er .token)
 token=$(docker exec "$edge" curl -sf -d '{"handle":"mobile"}' http://127.0.0.1:4183/v1/claim | jq -er .token)
-printf '%s\n' WEEVILS_LINK_HANDLE=mobile "WEEVILS_LINK_TOKEN=$token" WEEVILS_LINK_RELAY=http://relay.example.test:4183 WEEVILS_PUBLIC_URL=https://app.example.test >>"$a/.config/weevils/env"
+printf '%s\n' WEEVILS_LINK_HANDLE=mobile "WEEVILS_LINK_TOKEN=$first_token" WEEVILS_LINK_RELAY=http://relay.first.example.test:4183 "WEEVILS_LINK_TOKEN_ALT=$token" WEEVILS_LINK_RELAY_ALT=http://relay.example.test:4183 WEEVILS_PUBLIC_URL=https://app.example.test >>"$a/.config/weevils/env"
 printf 'phone-code-123' >"$a/.config/weevils/secret"
 openssl rand -base64 32 >"$a/.config/weevils/vault.key"
 cp "$a/.config/weevils/vault.key" "$b/.config/weevils/vault.key"
 docker exec "weevils-copy-$hub" node server/lead-vault.ts seed
+docker exec "weevils-copy-$hub" node --input-type=module -e '
+import {recoveryCode} from "./server/weevbook/vault.ts"
+import {location} from "./server/lead-vault.ts"
+console.log(recoveryCode(location().key))' >"$WEEVILS_TEST_COPIES/recovery"
 touch "$a/ready"
 phone() { docker exec "$edge" curl -fsS -m 18 --resolve app.example.test:443:127.0.0.1 --cacert /tmp/cert -H 'origin: https://app.example.test' -H 'content-type: application/json' -b /tmp/jar "https://app.example.test/api/$@"; }
 wait_for() {
@@ -65,6 +87,12 @@ wait_for() {
 wait_for phone lead/door
 phone login -c /tmp/jar -d '{"secret":"phone-code-123"}' | jq -e .ok
 phone snapshot | jq -e '.machines[0].id=="first"'
+primary_ok() { phone lead/door -D - | grep -qi 'x-test-relay: first.example.test'; }
+wait_for primary_ok
+docker kill "$primary" >/dev/null
+wait_for phone lead/door
+phone snapshot | jq -e '.machines[0].id=="first"'
+echo "PASS first relay gone, same address and login via second relay"
 touch "$b/ready"
 following() { docker exec "weevils-copy-$pc" sh -c 'curl -sf -H @/copy/.local/share/weevils/local-token http://127.0.0.1:46233/api/lead/status' | jq -e '.role=="follower" and .leader=="first"'; }
 wait_for following
@@ -72,10 +100,12 @@ echo "First machine serves the phone, second sees the leader"
 data=$a/.local/share/weevils
 for dir in boss pages automation-configs foryou-posters; do mkdir -p "$data/$dir"; echo "example-$dir" >"$data/$dir/proof"; done
 phone memory -d '{"text":"Project colour is violet"}' | jq -e '.item.text=="Project colour is violet"'
+start=$SECONDS
 docker kill "weevils-copy-$hub" >/dev/null
 echo 'Original machine killed immediately after acknowledgement'
 wait_for phone lead/door
 phone snapshot | jq -e '.machines[0].id=="second"'
+echo "Takeover after $((SECONDS-start)) seconds"
 phone memory | jq -e '.items | any(.text=="Project colour is violet")'
 for dir in boss pages automation-configs foryou-posters; do cmp "$data/$dir/proof" "$b/.local/share/weevils/$dir/proof"; done
 phone memory -d '{"text":"Second machine accepts changes"}' | jq -e '.item.text=="Second machine accepts changes"'
@@ -83,3 +113,19 @@ docker start "weevils-copy-$hub" >/dev/null
 sleep 7
 phone snapshot | jq -e '.machines[0].id=="second"'
 echo 'PASS same address, cookie, memory, content, new writes and returning host'
+
+# Only the encrypted remote, phone and recovery words remain. No config, key, mirror or
+# other folder of the previous machines is mounted in this third, freshly created one.
+docker kill "weevils-copy-$hub" "weevils-copy-$pc" >/dev/null
+WEEVILS_COPY_MACHINE=recovered scripts/test-copy.sh up "$fresh" 46235
+docker network connect "$net" "weevils-copy-$fresh"
+docker network disconnect bridge "weevils-copy-$fresh"
+docker exec -i "weevils-copy-$fresh" node server/weevbook/cli.ts vault restore --core --code-stdin --remote git://relay.example.test/store.git <"$WEEVILS_TEST_COPIES/recovery"
+c=$WEEVILS_TEST_COPIES/$fresh
+printf '%s\n' WEEVILS_LEAD=1 WEEVILS_LEAD_VAULT=1 WEEVILS_DISCOVER=0 WEEVILS_LINK_REPORT=0 >"$c/.config/weevils/env"
+touch "$c/ready"
+wait_for phone lead/door
+phone snapshot | jq -e '.machines[0].id=="recovered"'
+phone memory | jq -e '(.items | any(.text=="Project colour is violet")) and (.items | any(.text=="Second machine accepts changes"))'
+for dir in boss pages automation-configs foryou-posters; do cmp "$data/$dir/proof" "$c/.local/share/weevils/$dir/proof"; done
+echo 'PASS both machines gone, fresh recovery from words and Git only'

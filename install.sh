@@ -373,7 +373,7 @@ done
 # A re-run on a machine that joined another one (by hand, or weevils-update after each new version) keeps it what it
 # is: a secondary machine, its main machine, and its tunnel port there (the only one its key may open). Without this, a
 # re-run made it a main machine of its own and took its tunnel down: it never showed up on the main machine again.
-if [ -z "$SECONDARY" ] && [ "$UNINSTALL" = 0 ] && [ -f "$HOME/.config/weevils/service.conf" ]; then
+if [ "$FLEET_JOIN" != 1 ] && [ -z "$SECONDARY" ] && [ "$UNINSTALL" = 0 ] && [ -f "$HOME/.config/weevils/service.conf" ]; then
   # shellcheck disable=SC1091
   _svc=$( . "$HOME/.config/weevils/service.conf" 2>/dev/null; printf '%s\n%s\n%s' "${WEEVILS_ROLE:-}" "${WEEVILS_MAIN_HOST:-}" "${WEEVILS_TUNNEL_PORT:-}") || _svc=''
   if [ "$(printf '%s\n' "$_svc" | sed -n 1p)" = secondary ] && [ -n "$(printf '%s\n' "$_svc" | sed -n 2p)" ]; then
@@ -388,7 +388,7 @@ fi
 # ~/.ssh/config. When the main machine still lets that key in, it is a secondary machine again, on that alias; its
 # tunnel port comes back from the main machine (server/install.sh asks it). A key the main machine no longer accepts, an
 # alias that is not join.sh's, or no answer: nothing changes. --uninstall: nothing either.
-if [ -z "$SECONDARY" ] && [ "$UNINSTALL" = 0 ] && [ -f "$HOME/.ssh/weevils_ed25519" ] && [ -f "$HOME/.ssh/config" ] && command -v ssh >/dev/null 2>&1; then
+if [ "$FLEET_JOIN" != 1 ] && [ -z "$SECONDARY" ] && [ "$UNINSTALL" = 0 ] && [ -f "$HOME/.ssh/weevils_ed25519" ] && [ -f "$HOME/.ssh/config" ] && command -v ssh >/dev/null 2>&1; then
   _alias=$(awk '/^# weevils \(join\.sh\): the main machine$/ { getline; if ($1 == "Host") print $2 }' "$HOME/.ssh/config" 2>/dev/null | tail -1)
   if [[ "$_alias" =~ ^weevils-[a-z0-9-]+$ ]] &&
     ssh -o BatchMode=yes -o ConnectTimeout=10 "$_alias" true </dev/null >/dev/null 2>&1; then
@@ -1100,11 +1100,14 @@ service() {
   SVC_LOG_FROM=0
   [ ! -f "$HOME/.local/share/weevils/weevilsd.log" ] || SVC_LOG_FROM=$(wc -c <"$HOME/.local/share/weevils/weevilsd.log" | tr -d ' ')
   if [ -n "$SECONDARY" ]; then
-    ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new "$SECONDARY" true 2>/dev/null || {
-      warn "$(t ssh_fail)"
-      info "ssh-keygen -t ed25519 && ssh-copy-id $SECONDARY"
-      exit 1
-    }
+    # Keep an existing tunnel when available. It cannot block an update or a cold start.
+    if [ "$("$DIR/server/weevils-service" config get WEEVILS_LEAD_VAULT)" != 1 ] || [ "$("$DIR/server/weevils-service" config get WEEVILS_LEAD)" != 1 ]; then
+      ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new "$SECONDARY" true 2>/dev/null || {
+        warn "$(t ssh_fail)"
+        info "ssh-keygen -t ed25519 && ssh-copy-id $SECONDARY"
+        exit 1
+      }
+    fi
     role=(secondary "$SECONDARY")
   fi
   if [ "$AGENT" = 1 ]; then

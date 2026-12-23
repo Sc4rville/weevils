@@ -440,6 +440,29 @@ if [ -f test/lifecycle/after-install.sh ]; then
   check "the lifecycle checks pass" [ "$lc" = 0 ]
 fi
 
+# Last, on disposable CI runners only. Keep the public installer checks independent. Give
+# launchd the real runner home with an empty install and an isolated Git remote for the join.
+if [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] && [ "${WVCI_SOURCE:-commit}" = commit ]; then
+  say "a fresh computer joins the vault from one line"
+  fleet_install() (
+    set -e
+    "$svc" stop >/dev/null 2>&1 || true
+    local fixture_node="$HOME/.local/share/weevils/node/bin/node"
+    "$fixture_node" test/fleet/join.mjs seed "$work/fleet"
+    # Keep the fixture node outside the PATH on which the installer looks for dependencies.
+    cp "$fixture_node" "$work/fixture-node"
+    for old in "$HOME/weevils" "$HOME/.config/weevils" "$HOME/.local/share/weevils"; do
+      if [ -e "$old" ]; then mv "$old" "$work/previous-$RANDOM"; fi
+    done
+    PATH="$line_path" /bin/bash test/fleet/paste.sh "$work/fleet" "$work/fixture-node"
+  )
+  fleet_install >"$work/join.log" 2>&1
+  join_rc=$?
+  mask <"$work/join.log" >"$out/join.log"
+  tail -12 "$out/join.log"
+  check "one line installs tools, clones a project and follows the leader" [ "$join_rc" = 0 ]
+fi
+
 [ -z "${get_pid:-}" ] || kill "$get_pid" 2>/dev/null || true
 {
   echo "## weevils on a clean Mac: $(sw_vers -productVersion) $(uname -m)"

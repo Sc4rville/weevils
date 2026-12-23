@@ -39,6 +39,19 @@ main() {
   case "$match" in
     *[[:cntrl:]]* | *\"* | *\\*) say "Les mots à chercher ne peuvent pas contenir de guillemets." "The words to look for cannot hold quotes."; exit 1 ;; # i18n-ignore
   esac
+  # Before spending the one-time code, bring OpenSSH even on a minimal server.
+  if ! command -v ssh-keygen >/dev/null || ! command -v ssh >/dev/null; then
+    local elevate=''
+    [ "$(id -u)" = 0 ] || elevate=sudo
+    if command -v apt-get >/dev/null; then
+      $elevate apt-get update -qq </dev/null
+      $elevate apt-get install -y -qq openssh-client </dev/null
+    elif command -v dnf >/dev/null; then $elevate dnf install -y openssh-clients </dev/null
+    elif command -v pacman >/dev/null; then $elevate pacman -S --noconfirm --needed openssh </dev/null
+    elif command -v apk >/dev/null; then $elevate apk add openssh-client openssh-keygen </dev/null
+    elif command -v zypper >/dev/null; then $elevate zypper --non-interactive install openssh-clients </dev/null
+    fi
+  fi
   local c
   for c in curl ssh ssh-keygen; do
     command -v "$c" >/dev/null 2>&1 || { say "$c manque sur cet ordinateur : installe-le, puis recolle la ligne." "$c is missing on this computer: install it, then paste the line again."; exit 1; } # i18n-ignore
@@ -65,17 +78,25 @@ main() {
   # Its agents ask before acting, or not, as the main machine's do (one choice for the whole weevils).
   local ask_flag=()
   case "$(field ask)" in 0) ask_flag=(--no-ask-permissions) ;; 1) ask_flag=(--ask-permissions) ;; esac
+  local fleet=0 channel=main role=(--secondary "$alias")
+  if [ "$(field fleet)" = 1 ]; then
+    fleet=1
+    role=(--no-link)
+    [ "$(field channel)" != next ] || channel=next
+  fi
   user=${target%@*}; host=${target#*@}
 
   # Where the main machine is: an alias of its own, this key only, its host keys as weevils gave them.
-  touch "$HOME/.ssh/config" "$HOME/.ssh/known_hosts" && chmod 600 "$HOME/.ssh/config"
-  if ! grep -qx "Host $alias" "$HOME/.ssh/config"; then
-    printf '\n# weevils (join.sh): the main machine\nHost %s\n  HostName %s\n  User %s\n  IdentityFile %s\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n' \
-      "$alias" "$host" "$user" "$key" >>"$HOME/.ssh/config"
+  if [ "$fleet" = 0 ]; then
+    touch "$HOME/.ssh/config" "$HOME/.ssh/known_hosts" && chmod 600 "$HOME/.ssh/config"
+    if ! grep -qx "Host $alias" "$HOME/.ssh/config"; then
+      printf '\n# weevils (join.sh): the main machine\nHost %s\n  HostName %s\n  User %s\n  IdentityFile %s\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n' \
+        "$alias" "$host" "$user" "$key" >>"$HOME/.ssh/config"
+    fi
+    sed -n 's/^known=//p' <<<"$reply" | while IFS= read -r k; do
+      grep -qxF "$k" "$HOME/.ssh/known_hosts" || printf '%s\n' "$k" >>"$HOME/.ssh/known_hosts"
+    done
   fi
-  sed -n 's/^known=//p' <<<"$reply" | while IFS= read -r k; do
-    grep -qxF "$k" "$HOME/.ssh/known_hosts" || printf '%s\n' "$k" >>"$HOME/.ssh/known_hosts"
-  done
 
   # The vault, when your weevils has one: its address and its key, kept as weevils keeps them (never over another
   # vault's key). weevils here then pushes this computer's conversations to it, encrypted.
@@ -85,6 +106,10 @@ main() {
     if [ ! -f "$conf/vault.key" ] || [ "$(cat "$conf/vault.key")" = "$vkey" ]; then
       (umask 077; printf '%s\n' "$vkey" >"$conf/vault.key"; printf '{\n  "remote": "%s"\n}\n' "$vremote" >"$conf/vault.json")
     fi
+  fi
+  if [ "$fleet" = 1 ] && { [ -z "$vkey" ] || [ ! -s "$conf/vault.key" ] || [ "$(cat "$conf/vault.key")" != "$vkey" ]; }; then
+    say "Impossible de relier ce coffre GitHub." "This computer could not join this GitHub vault." # i18n-ignore
+    exit 1
   fi
   vkey=''
   # What to bring of this computer's history, when the line said: read once by the first import.
@@ -104,8 +129,8 @@ main() {
   fail=$(mktemp)
   {
     if [ -n "${WEEVILS_INSTALL_SH:-}" ]; then cat "$WEEVILS_INSTALL_SH"
-    else curl -fsSL https://raw.githubusercontent.com/Sc4rville/weevils/main/install.sh; fi
-  } | WEEVILS_TUNNEL_PORT=$port WEEVILS_FAIL_FILE=$fail bash -s -- --yes --lang "$lang" --secondary "$alias" --machine "$id" ${ask_flag[@]+"${ask_flag[@]}"} || rc=$?
+    else curl -fsSL https://raw.githubusercontent.com/Sc4rville/weevils/"$channel"/install.sh; fi
+  } | WEEVILS_JOIN=1 WEEVILS_JOIN_FLEET=$fleet WEEVILS_JOIN_CHANNEL=$channel WEEVILS_TUNNEL_PORT=$port WEEVILS_FAIL_FILE=$fail bash -s -- --yes --lang "$lang" "${role[@]}" --machine "$id" ${ask_flag[@]+"${ask_flag[@]}"} || rc=$?
   if [ "$rc" != 0 ]; then
     local why fix
     why=$(sed -n 1p "$fail" 2>/dev/null); fix=$(sed -n 2p "$fail" 2>/dev/null)

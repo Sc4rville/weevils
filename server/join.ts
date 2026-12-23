@@ -63,6 +63,8 @@ export interface JoinDeps {
   busy?: (port: number) => boolean
   /** This machine's weevilsd port, opened to the computer's tunnel too (its core may lead one day). */
   corePort?: number
+  /** Vault elections and an outbound relay work even with no incoming SSH. */
+  fleet?: boolean
   now?: () => number
 }
 
@@ -170,6 +172,8 @@ export class Join {
     this.d = d
   }
 
+  get fleet() { return !!this.d.fleet }
+
   private now = () => (this.d.now ?? Date.now)()
   private busy = (port: number) => (this.d.busy ?? portBusy)(port)
 
@@ -239,6 +243,13 @@ export class Join {
     const c = codes.find((x) => !x.used && x.hash === h)
     if (!c) return { ok: false, why: 'expired' }
     const blob = key.split(' ')[1]
+    if (this.fleet) {
+      // The key names this member consistently without opening a tunnel or granting shell access.
+      const id = (slugId(rawId).slice(0, 10) || 'computer') + '-' + sha(blob).slice(0, 9)
+      c.used = { id, at: this.now() }
+      this.write(codes)
+      return { ok: true, id, port: c.port, target: c.target }
+    }
     const lines = this.keys()
     // The same computer again (its key already there): it keeps its id. Otherwise a name no machine has yet.
     const again = lines.find((l) => l.includes(` ${blob} ${TAG}`))
@@ -317,7 +328,7 @@ export async function joinRoute(req: http.IncomingMessage, res: http.ServerRespo
   if (!r.ok) return text(r.why === 'bad' ? 400 : 404, `${r.why}\n`), true
   const host = r.target.slice(r.target.indexOf('@') + 1)
   console.log(`[join] ${r.id}: key authorized, tunnel port ${r.port}`)
-  ctx.onJoined(r.id, r.port)
+  if (!ctx.join.fleet) ctx.onJoined(r.id, r.port)
   const lines = [`id=${r.id}`, `port=${r.port}`, `target=${r.target}`, `alias=weevils-${slugId(ctx.machine) || 'main'}`, `lang=${ctx.lang === 'fr' ? 'fr' : 'en'}`, ...(ctx.ask === undefined ? [] : [`ask=${ctx.ask ? 1 : 0}`]), ...(ctx.hostKeys ?? knownHosts)(host).map((k) => `known=${k}`)]
   // The vault, when there is one: never a reason for the join to fail.
   const pub = (form.get('vault') ?? '').trim()
@@ -327,6 +338,11 @@ export async function joinRoute(req: http.IncomingMessage, res: http.ServerRespo
       lines.push(`vault_remote=${v.remote}`, `vault_key=${v.key}`)
       console.log(`[join] ${r.id}: vault given`)
     }
+  }
+  if (ctx.join.fleet) {
+    if (!lines.some(line => line.startsWith('vault_key='))) return text(503, 'vault unavailable\n'), true
+    lines.push('fleet=1')
+    if (process.env.WEEVILS_CHANNEL === 'edge' || process.env.WEEVILS_AUTHOR === '1') lines.push('channel=next')
   }
   text(200, lines.join('\n') + '\n')
   return true

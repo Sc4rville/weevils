@@ -1227,6 +1227,9 @@ export class Setup {
    *  over SSH. The same computer pasting it again keeps its name (server/join.ts): it is also how one that lost its
    *  link comes back (Your factory, a machine that does not answer: « Copy the line »). */
   private async joinCommand(s: SetupState, extra = ''): Promise<{ npx: string | null; curl: string } | null> {
+    if (this.deps.join?.fleet && /^https:\/\//.test(s.url)) {
+      return pasteLines('join', s.url, this.deps.join.create('member@' + new URL(s.url).hostname), extra)
+    }
     const host = this.deps.join ? joinHost(s) : null
     if (!host || !(await (this.deps.sshd ?? sshdUp)())) return null
     const code = this.deps.join!.create(`${s.machine.user}@${host}`)

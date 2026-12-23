@@ -339,6 +339,8 @@ FR_mac_awake="sur un Mac, weevils tourne tant que ta session est ouverte ; il ga
 
 # ---------------------------------------------------------------- options
 
+JOIN=${WEEVILS_JOIN:-0}
+FLEET_JOIN=${WEEVILS_JOIN_FLEET:-0}
 YES=0 NAME='' LANG_OPT='' DOMAIN='' URL_OPT='' PORT='' DIR='' SECONDARY='' MACHINE='' NO_UPDATE=${WEEVILS_NO_UPDATE:-0}
 LAN=0 UNINSTALL=0 PURGE=0 AGENT=0 ASK_PERMS='' NO_AUTO_UPDATE=0 NO_LINK=0 FRESH_CONF=0
 # WEEVILS_LINK=off: no address of its own for the phone, like --no-link (the server reads the same setting).
@@ -785,6 +787,7 @@ check_system() {
       local miss='' m
       # (Node.js is weevils' own, from nodejs.org: never a reason for Homebrew.)
       for m in git curl tmux jq python3; do have "$m" || miss="$miss $m"; done
+      [ "$JOIN" != 1 ] || have gh || miss="$miss gh"
       if [ -n "$miss" ]; then
         [ "$(uname -m)" = arm64 ] || die "$(t mac_intel)$miss"
         install_brew
@@ -801,6 +804,7 @@ check_system() {
   # Commands weevils needs, then the package that brings each one.
   local c need=(git curl tmux jq python3) missing=() pkgs=()
   [ -n "$SECONDARY" ] && need+=(ssh)
+  [ "$JOIN" != 1 ] || need+=(gh)
   for c in "${need[@]}"; do have "$c" || missing+=("$c"); done
   # systemd --user needs the user bus (apt); the QR code on the end screen needs qrencode (optional, installed on its
   # own: a failure there stops nothing). Without a terminal nor --yes, nothing optional is installed.
@@ -823,6 +827,7 @@ check_system() {
   [ "$TTY" = 1 ] || [ "$YES" = 1 ] || extra=() qr=() keygen=()
   for c in ${missing[@]+"${missing[@]}"}; do
     case "$c:$PM" in
+      gh:pacman) pkgs+=(github-cli) ;;
       ssh:pacman) pkgs+=(openssh) ;;
       ssh:dnf | ssh:zypper) pkgs+=(openssh-clients) ;;
       ssh:*) pkgs+=(openssh-client) ;;
@@ -920,6 +925,18 @@ check_agents() {
       info "$(t claude_later)"
     fi
   fi
+  if [ "$JOIN" = 1 ]; then
+    export PATH="$HOME/.local/bin:$PATH"
+    have claude || quiet npm install --prefix "$HOME/.local" -g --no-fund --no-audit @anthropic-ai/claude-code
+    have codex || quiet npm install --prefix "$HOME/.local" -g --no-fund --no-audit @openai/codex
+    hash -r
+    local bin
+    for bin in gh git tmux node claude codex; do
+      have "$bin" || die "$(t missing) $bin"
+    done
+    quiet codex --version
+    quiet claude --version
+  fi
   if command -v claude >/dev/null; then ok "Claude Code $(claude --version 2>/dev/null | head -1 | awk '{print $1}' || true)"; fi
   if command -v codex >/dev/null; then ok "Codex"
   else
@@ -947,7 +964,9 @@ get_source() {
 
   if [ ! -e "$DIR" ]; then
     [ "$AGENT" = 0 ] || info "$(t cloning) $DIR"
-    git clone -q "$REPO_URL" "$DIR"
+    if [ "$FLEET_JOIN" = 1 ] && [ "${WEEVILS_JOIN_CHANNEL:-}" = next ]; then
+      git clone -q --branch next "$REPO_URL" "$DIR"
+    else git clone -q "$REPO_URL" "$DIR"; fi
   elif [ -f "$DIR/server/install.sh" ] && [ -d "$DIR/.git" ]; then
     if [ "$NO_UPDATE" = 0 ]; then
       if [ -z "$(git -C "$DIR" status --porcelain --untracked-files=no)" ] && git -C "$DIR" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then
@@ -982,6 +1001,12 @@ configure() {
   if [ ! -f "$conf" ]; then
     install -m 600 "$DIR/.env.example" "$conf"
     fresh=1
+  fi
+  if [ "$FLEET_JOIN" = 1 ]; then
+    cfg set WEEVILS_LEAD_VAULT 1
+    cfg set WEEVILS_LEAD 1
+    cfg set WEEVILS_WEEVBOOK_HUB 0
+    [ "${WEEVILS_JOIN_CHANNEL:-}" != next ] || cfg set WEEVILS_CHANNEL edge
   fi
   # A flag given now updates its key; otherwise a value already there is never overwritten.
   # No question here: weevboss asks the first name in the app (--name still sets it).
@@ -1474,7 +1499,7 @@ finish() {
   if ! command -v claude >/dev/null; then title=almost_install
   elif ! claude_logged; then title=almost_login; fi
   detect
-  if [ -n "$SECONDARY" ]; then
+  if [ -n "$SECONDARY" ] || [ "$FLEET_JOIN" = 1 ]; then
     # The end of a line pasted from the app: one clear sentence, back to the phone, where this machine now shows.
     local name; name=$("$svc" config get WEEVILS_MACHINE_NAME); name=${name:-$("$svc" config get WEEVILS_MACHINE)}
     [ "$AGENT" = 0 ] || step "$(t "$title")"
@@ -1758,6 +1783,14 @@ main() {
   get_source
   configure
   build
+  if [ "$FLEET_JOIN" = 1 ]; then
+    local result=0
+    WEEVILS_PROJECTS="$("$DIR/server/weevils-service" config get WEEVILS_PROJECTS)" node "$DIR/server/lead-vault.ts" join "$MACHINE" || result=$?
+    if [ "$result" = 3 ]; then
+      if [ "$L" = fr ]; then info "Certains projets attendent la connexion GitHub sur cet ordinateur."
+      else info "Some projects need GitHub sign-in on this computer."; fi
+    elif [ "$result" != 0 ]; then die "$(t step_failed) GitHub"; fi
+  fi
   service
   https
   finish

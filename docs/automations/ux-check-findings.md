@@ -2,7 +2,7 @@
 
 For agents only (the owner never gets this file as a page or a post: [ux-check.md](ux-check.md), « Who reads what »).
 The UX check automation keeps it up to date every run; whoever fixes one moves it to « Fixed » with the commit.
-Reference for every chat box: weevboss's box. Last revision tested: `next` at `d55a32e1` (22 Dec 2026, run 15).
+Reference for every chat box: weevboss's box. Last revision tested: `next` at `e2f008db` (23 Dec 2026, run 16).
 Older raw notes, traces and screenshots: `../reports/ux-consistency/` beside the automation's worktree (never
 committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistencies-156a`.
 
@@ -26,6 +26,8 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
   does for a conversation (or is drawn above the bar); its back reopens the bar (`side: true` is already recorded).
 - **22 Dec:** unchanged, twice: « + » of a project, « New page » and « settings » still open under the bar (55 px
   showing, the hidden first-message box focused).
+- **23 Dec:** unchanged, twice, same numbers (side bar 335 px open, 55 px of the page showing, « + » focuses the hidden
+  first-message box).
 
 ### F28 — on a computer, Escape folds the side bar but not the recent strip's unfolded list (low)
 
@@ -36,6 +38,7 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 - **Recommended:** anything that folds on a tap outside folds on Escape too (side bar, recent list, peeks, popups
   already do).
 - **22 Dec:** unchanged, twice (`aria-expanded` still true after Escape, false after a click elsewhere).
+- **23 Dec:** unchanged, twice.
 
 ### F29 — the side bar's « See all » folds again each time the bar closes; « Autonomous » runs stay unfolded (low)
 
@@ -54,6 +57,21 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
   design and is not part of this finding (also folded after reload in the probe, as decided).
 - **Recommended:** keep « See all » for the app's lifetime the way `unfoldedRuns` does (a module-level set by project),
   still never written to the device, so it holds through the side bar closing and opening and is gone on a reload.
+- **23 Dec:** unchanged, twice on each size (folded again after the round trip and after a reload).
+
+### F30 — the interaction spec still says a repo shows only while pinned, the opposite of D-88 (low)
+
+- **Where:** docs/next-interaction.md « Pins: you choose what is in the side bar »: « **A repo is in the side bar only
+  while it is pinned**, whatever its conversations do », against D-88 (23 Dec, 64507246, `next/src/factory.tsx`
+  `shownNow`/`busyProject`): a project whose conversation works or waits on you always shows, pinned or not.
+- **Steps (computer 1280×800 and phone 390×844, twice each, `busy-unpin.mjs`):** side bar → unpin shop-app (two
+  conversations working, one waiting on you) → unpin blog (all done).
+- **Actual:** shop-app's band stays, its pin gone (and, unpinned, no pin to put it back from the side bar: Your
+  factory's Projects is the way back, as for any unpinned repo); blog's band leaves. This is what D-88 decides, so the
+  behaviour itself is **intentional, not a finding**. The finding is only that the spec this audit uses to tell
+  intentional from inconsistent says the opposite, so the next agent reading it would call D-88's band a bug.
+- **Recommended:** the agent who owns D-88 updates that spec line (« in the side bar while pinned, and always while
+  one of its conversations works or waits on you; its pin mark says only whether it is pinned »). No UI change.
 
 ### F11 — next: the phone's back leaves the app, Escape closes nothing (high)
 
@@ -151,6 +169,14 @@ rig's demo still never reaches it); the machine and automation talks live; For y
 phone; loading states of the automation overview; a saved chat opened in the app; find in the thread; the factory
 rename field; the question card (one list, one Send); « Your setup » and « Open <repo> » from the side bar (on the rig
 both land on weevboss's screen with no page: check on real data before calling it a finding).
+
+Covered on 23 Dec (run 16): one product change since run 15 (D-88, the working band). F27, F28, F29 re-run twice:
+unchanged. D-88 on a phone and a computer: intended, spec out of date (F30). Closing a side talk on a phone and a
+computer, twice each (`side-talk-close.mjs`): shrinking (« ‹ » on a phone, « — » on a computer) keeps the unsent words
+and reopening brings them back with the box focused, as weevboss's box keeps a draft; Escape in its box shrinks it, as
+the spec says; the cross closes it at once with no question and its unsent words go with it, as the spec says (« the
+cross closes it »): consistent, no finding. Code read, unchanged since 22 Dec: F11, F21, F23, F24, F13, F18, F2, F19,
+F20, F22, F25, F26.
 
 Covered on 22 Dec (run 15): F27 and F28 again (unchanged); the session's new « ⋯ » actions panel on a phone and a
 computer: it stays open through Escape, a tap in the thread and a send, closes when the model line opens and on a

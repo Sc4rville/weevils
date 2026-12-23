@@ -16,9 +16,10 @@
 
 ## T-3 · The new-user path, checked on a fresh install
 - **Waits on:** agent · since 2026-12-05
+- **23 December** · Connections works before chat. A disposable Linux pair joined from the phone layout, then a test issuer simulated approval and the Codex CLI confirmed the local login. Live account approval and the new screen on a physical Mac remain unverified (D-91).
 - **Next:** On a clean Apple Silicon Mac (GitHub runner, 2026-12-07) the blank install is proven end to end up to Connect Claude: install, service, no protected-folder read, nothing copied or no AI used before consent, first screen, access-code page (mac-install workflow, every push to next). Left: an Intel Mac (tmux compiled from source, 32+ min, T-9 decision), the steps after Connect (a real sign-in), real 
 - **Requests:** r960 r961 r967 r989 r994 r995 r996 r997 r998 r999 r1000 r1005 r1077
-- **Updated:** 2026-12-07
+- **Updated:** 2026-12-23
 
 ## T-4 · Calmer screens
 - **Waits on:** agent · since 2026-12-06

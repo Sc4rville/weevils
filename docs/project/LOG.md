@@ -4,6 +4,8 @@
 
 ## 2026-12
 
+- 2026-12-23 · First launch and Settings share a model-free Connections screen. One-time machine pairing, account sign-in and verified keys work before chat (D-91, T-3, 743f9ba9).
+
 - 2026-12-23 · Optional vault election, encrypted core recovery, phone relay failover and a full one-line join tested in isolated Linux copies · T-11 · cf21006f, 9e63143d, 11f97cdb
 - 2026-12-23 · Side bar: auto-pinning removed and its pins cleared once; an unpinned project shows while it works and 15 minutes after, in next and classic · 6d96414
 - 2026-12-23 · next's side bar: a project with a working conversation (or one waiting on you) always has its band, pinned or not; before, an unpinned repo's work had no band · 6450724

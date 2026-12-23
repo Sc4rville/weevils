@@ -1,6 +1,6 @@
 # Status
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
-_Updated 2026-12-23 by Codex · 11f97cdb_
+_Updated 2026-12-23 by Codex · 743f9ba9_
 **Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 ## Now
 - The new interface serves the compact sidebar. The running server includes queue attribution and adaptive reasoning. The timer still needs the signed updater fix. Check the two apps and the server independently before reporting installation.
@@ -9,8 +9,8 @@ _Updated 2026-12-23 by Codex · 11f97cdb_
 - Pending recorded searches show their redacted queries beside weevboss, tied to the effective source session and cleared by matching results or stopped activity (D-77). Physical-phone and completed-only provider-event limits wait in T-24.
 - The weevil walks on a leaf, inspects a dewdrop, and yields immediately to the first posts. Loading, syncing and empty states have no visible captions. Conversation motion stays intact (D-48, D-51). Physical iPhone performance review waits in T-18.
 - Themes for v1: 21 kept by the person on 18 Dec (D-75), System first; 13 retired, each mapped to the closest kept one. Physical-phone review waits in T-17.
-- One install line on Mac and Linux; the onboarding runs once at first launch (the person connects their own AI, then
-  the phone, then whether to keep their conversations) and ends at their first real request.
+- First launch and Settings share Connections for machines, AI accounts, GitHub and verified keys (D-91). Phone setup and
+  conversation choices follow. The first real request ends onboarding. The new flow still needs live release verification.
 - Every Claude Code and Codex session by project, on several machines (a main one, others through a tunnel), new work
   on the least busy or preferred one; a terminal one shows live, « Continue here » moves it into weevils (D-60).
 - weevboss at the top: a request ledger that never loses an ask (`weevils asks`), goals, the person's own choices in For you, wake-ups on events; it runs on their connected AI and switches quietly when it runs out.

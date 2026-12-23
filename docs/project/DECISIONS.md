@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-91 · 2026-12-23 · First launch and Settings share Connections, usable without any AI
+- A newcomer must be able to add a machine or sign in before any agent can help. The server runs the installer, login and read-only checks directly. D-12 still requires an explicit choice of engine.
+- Requested for the first-run experience on 23 December. See [onboarding](../onboarding.md).
+- Active.
+
 ## D-90 · 2026-12-23 · A vault fleet elects through the existing GitHub vault and only the leader connects to the phone relays
 - **Why:** One remaining computer needs both an independent witness and a recoverable core. A majority of offline peers cannot grant that lease. This choice requires GitHub and the external phone route to stay available.
 - **From:** the single-machine recovery request of 23 December, implemented by Codex · [T-11](core-everywhere.md)

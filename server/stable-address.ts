@@ -80,12 +80,14 @@ export class StableAddress {
 
   private connect(handle: string, token: string, url?: string) {
     this.link?.stop()
+    // A private relay can map its handle to the existing public origin at its HTTPS proxy.
+    const alias = this.d.env().WEEVILS_LEAD_VAULT === '1' && !!this.d.env().WEEVILS_LINK_RELAY
     const o = {
       relay: this.relay(),
       handle,
       token,
       port: this.d.port,
-      ...(url && /^https:\/\//.test(url) && new URL(url).hostname.startsWith(`${handle}.`) ? { url: url.replace(/\/+$/, '') } : {}),
+      ...(url && /^https:\/\//.test(url) && (alias || new URL(url).hostname.startsWith(`${handle}.`)) ? { url: url.replace(/\/+$/, '') } : {}),
       log: this.d.log,
       onState: () => this.d.changed?.(),
       onRevoked: () => this.d.log?.(`the relay no longer knows ${handle}: weevils address claim <name> takes a new one`),

@@ -38,6 +38,7 @@ export interface Peer {
 }
 
 export interface LeadDeps {
+  fleet?: import('./lead-vault.ts').VaultFleet
   me: string
   role: Role
   term: number
@@ -130,6 +131,31 @@ export class Lead {
   private now = () => (this.d.now ?? Date.now)()
 
   start() {
+    const f = this.d.fleet
+    if (f) {
+      this.every(300_000, () => void f.refresh(this.d.me))
+      setTimeout(() => void f.refresh(this.d.me), 15_000).unref()
+      if (this.role === 'leader') {
+        this.deadline = f.deadline()
+        this.lag.enable()
+        const renew = () => void f.renew().then(() => {
+          this.deadline = f.deadline()
+          void this.beatAll()
+        }).catch(() => this.log('vault renewal failed'))
+        this.every(RENEW_MS, renew)
+        this.every(500, () => { if (!f.valid()) this.stepDown('vault lease expired', this.term) })
+        this.every(MIRROR_MS, () => void f.checkpoint().catch(() => this.log('vault checkpoint failed')))
+        void this.beatAll()
+      } else {
+        const poll = () => void f.poll(this.d.me, this.d.canLead(), (t) => {
+          this.leader = t.holder
+          this.term = t.term
+        }, () => this.restart('follower', this.term, 'restore before claiming'))
+        this.every(RENEW_MS, poll)
+        poll()
+      }
+      return
+    }
     if (this.role === 'leader') {
       // Confirmed at start (lead-role.ts): leading for a lease from now.
       this.deadline = this.now() + LEASE_MS - MARGIN_MS
@@ -146,6 +172,7 @@ export class Lead {
   }
 
   stop() {
+    this.d.fleet?.stop()
     this.stopped = true
     for (const t of this.timers) clearInterval(t)
     if (this.suspicion) clearTimeout(this.suspicion)
@@ -160,7 +187,7 @@ export class Lead {
 
   /** Acting for the person is allowed now: leading, not handing over, lease still ours by our clock. */
   leading(): boolean {
-    return this.role === 'leader' && !this.draining && this.deadline !== null && this.now() < this.deadline
+    return this.role === 'leader' && !this.draining && (this.d.fleet ? this.d.fleet.valid() : this.deadline !== null && this.now() < this.deadline)
   }
 
   // ---------------------------------------------------------------- the witness
@@ -221,7 +248,7 @@ export class Lead {
     this.sat.see(saturated(h), now)
     this.lastHealth = h
     await Promise.all(this.d.peers().map((p) => this.beat(p)))
-    if (this.role === 'leader') void this.consider(now)
+    if (this.role === 'leader' && !this.d.fleet) void this.consider(now)
   }
 
   private lastHealth: Health | null = null
@@ -290,6 +317,7 @@ export class Lead {
 
   /** A planned handover: stop acting, send the last state, give the lease, tell the new leader, restart as follower. */
   async handTo(to: string, why: string): Promise<{ ok: boolean; why?: string }> {
+    if (this.d.fleet) return { ok: false, why: 'vault election' }
     if (!this.leading()) return { ok: false, why: 'not leading' }
     const p = this.d.peers().find((x) => x.id === to)
     if (!p) return { ok: false, why: 'unknown member' }
@@ -444,7 +472,7 @@ export class Lead {
     this.lastBeat = this.now()
     this.sink.seeTerm(term, leader)
     if (b.hub) this.learnHub(b.hub)
-    this.armSuspicion(LEASE_MS + GRACE_MS)
+    if (!this.d.fleet) this.armSuspicion(LEASE_MS + GRACE_MS)
     return { status: 200, body: { term: this.term, me: this.d.me, health: this.health(), files: Object.keys(this.sink.manifest()).length } }
   }
 
@@ -475,14 +503,14 @@ export class Lead {
   }
 
   onMirror(body: Buffer, term: number, leader: string): { status: number; body: Record<string, unknown> } {
-    if (this.role === 'leader' || term < this.term) return { status: 409, body: { term: this.term } }
+    if (this.d.fleet || this.role === 'leader' || term < this.term) return { status: 409, body: { term: this.term } }
     const r = this.sink.apply(body, term, leader, this.now())
     return { status: r.ok ? 200 : 409, body: { term: this.sink.term, files: r.files } }
   }
 
   /** The old leader gave us the lease: checked at the witness, then promoted. */
   async onPromote(b: { term?: number }): Promise<{ status: number; body: Record<string, unknown> }> {
-    if (this.role === 'leader') return { status: 409, body: { term: this.term } }
+    if (this.d.fleet || this.role === 'leader') return { status: 409, body: { term: this.term } }
     const a = await this.witness({ op: 'read' })
     if (!a || a.lease.holder !== this.d.me || a.lease.term !== Number(b.term)) return { status: 409, body: { why: 'the witness does not name this machine' } }
     setTimeout(() => this.becomeLeader(a.lease.term, `handed over by ${a.lease.from ?? 'the leader'}`), 50)

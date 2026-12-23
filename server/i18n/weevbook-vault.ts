@@ -4,7 +4,8 @@ import { defineMessages } from '../i18n.ts'
 
 export default defineMessages({
   fr: {
-    usage: 'usage : weevils weevbook vault setup [--remote <url git>] | push [--progress] | restore [--code "<24 mots>"] | status | summary [--json]',
+    coreReady: (n: number) => `Sauvegarde vérifiée. Le serveur la restaurera au démarrage quand il prendra le relais. Projets en attente de connexion GitHub : ${n}.`,
+    usage: 'usage : weevils weevbook vault setup [--remote <url git>] | push [--progress] | restore [--core] [--code-stdin] [--code "<24 mots>"] | status | summary [--json]',
     noRemote: 'pas de coffre : lance weevils weevbook vault setup (ou mets WEEVILS_VAULT=<url git>)',
     noKey: (file: string) => `pas de clé du coffre dans ${file} : lance weevils weevbook vault setup, ou vault restore --code "<24 mots>"`,
     noGh: 'GitHub n\'est pas connecté sur cette machine : lance gh auth login, puis relance vault setup',
@@ -37,7 +38,8 @@ export default defineMessages({
     rawStatus: (raw: number, checkpoints: number) => `lignes brutes à envoyer : ${raw} fils · checkpoints à envoyer : ${checkpoints}`,
   },
   en: {
-    usage: 'usage: weevils weevbook vault setup [--remote <git url>] | push [--progress] | restore [--code "<24 words>"] | status | summary [--json]',
+    coreReady: (n: number) => `Backup verified. The server will restore it when it takes the lead in vault mode. Projects awaiting GitHub access or a free folder: ${n}.`,
+    usage: 'usage: weevils weevbook vault setup [--remote <git url>] | push [--progress] | restore [--core] [--code-stdin] [--code "<24 words>"] | status | summary [--json]',
     noRemote: 'no vault: run weevils weevbook vault setup (or set WEEVILS_VAULT=<git url>)',
     noKey: (file: string) => `no vault key in ${file}: run weevils weevbook vault setup, or vault restore --code "<24 words>"`,
     noGh: 'GitHub is not connected on this machine: run gh auth login, then vault setup again',

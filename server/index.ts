@@ -32,7 +32,8 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { LEAD, CLAUDE_DIR, CODEX_DIR, CONFIG_DIR, CONFIG_FILE, DATA_DIR, MADE_PAGES_DIR, DIST_DIR, NEXT_DIST_DIR, HOME, HOOK_PORT, HOST, INBOX_DIR, KILL_AFTER_MS, MACHINE, ORCHESTRATOR, ORCH_DIR, PORT, PROJECTS_DIR, PROJECT_ROOTS, PUBLIC_URL, setPublicUrl, WEEVBOOK, WEEVBOOK_DIR, CONNECTOR, WEEVBOOK_HUB, THREADS, VAULT_DEPLOY_KEY, VAULT_KEY_FILE, VAULT_STAGING, vaultRemote } from './config.ts'
+import { VaultFleet } from './lead-vault.ts'
+import { LEAD, VAULT_FLEET, fleetTicket, CLAUDE_DIR, CODEX_DIR, CONFIG_DIR, CONFIG_FILE, DATA_DIR, MADE_PAGES_DIR, DIST_DIR, NEXT_DIST_DIR, HOME, HOOK_PORT, HOST, INBOX_DIR, KILL_AFTER_MS, MACHINE, ORCHESTRATOR, ORCH_DIR, PORT, PROJECTS_DIR, PROJECT_ROOTS, PUBLIC_URL, setPublicUrl, WEEVBOOK, WEEVBOOK_DIR, CONNECTOR, WEEVBOOK_HUB, THREADS, VAULT_DEPLOY_KEY, VAULT_KEY_FILE, VAULT_STAGING, vaultRemote } from './config.ts'
 import { openaiKey, transcribe } from './transcribe.ts'
 import { addChunk, clip, cue, finishUpload, logMarks, newShortcutToken, shortcutAuthed, shortcutToken, speakStream, voiceTurn } from './voicepipe.ts'
 import { cartesia, cartesiaVoices, claudeAvailable, haiku, ledger, relay as modelRelay, smart } from './fast.ts'
@@ -329,9 +330,10 @@ if (!LOCAL_TOKEN) throw new Error(`${LOCAL_TOKEN_FILE}: unreadable local token, 
 configureLocalAuth({ token: LOCAL_TOKEN, jailed: (socket) => jailedPeer(socket) })
 // The core on every machine, one leader (docs/project/core-everywhere.md, WEEVILS_LEAD=1). Off: null, and weevilsd is
 // what it always was.
+const fleet = VAULT_FLEET ? new VaultFleet(fleetTicket) : undefined
 const lead: Lead | null = LEAD.on
   ? new Lead({
-      me: MACHINE.id, role: LEAD.role, term: LEAD.term, dataDir: DATA_DIR, configDir: CONFIG_DIR, hubAlias: LEAD.hubAlias, localToken: LOCAL_TOKEN, port: PORT,
+      fleet, me: MACHINE.id, role: LEAD.role, term: LEAD.term, dataDir: DATA_DIR, configDir: CONFIG_DIR, hubAlias: LEAD.hubAlias, localToken: LOCAL_TOKEN, port: PORT,
       peers: () => membersFrom({ remotes: remotesIn(CONFIG_FILE), dataDir: DATA_DIR, hubAlias: LEAD.hubAlias, tokenFile: (id) => remoteTokenFile(id) }),
       canLead: () => fs.existsSync(path.join(DIST_DIR, 'index.html')) && fs.existsSync(path.join(NEXT_DIST_DIR, 'index.html')),
       prefer: (process.env.WEEVILS_LEAD_PREFER ?? '').split(',').map((x) => x.trim()).filter(Boolean),
@@ -340,7 +342,7 @@ const lead: Lead | null = LEAD.on
 if (lead) {
   console.log(`[lead] ${MACHINE.id}: ${LEAD.role}, term ${LEAD.term} (${LEAD.why})`)
   // The hub lets the other members reach its core through their tunnel (their SSH key's permitopen).
-  if (!LEAD.hubAlias) {
+  if (!VAULT_FLEET && !LEAD.hubAlias) {
     try {
       widenJoinKeys(path.join(HOME, '.ssh', 'authorized_keys'), PORT)
     } catch (e) {
@@ -372,6 +374,7 @@ try {
 const hints = new Hints(DATA_DIR)
 // Another computer from one line (server/join.ts): its one-time codes, and the key each one lets in.
 const join = new Join({
+  fleet: VAULT_FLEET,
   file: path.join(DATA_DIR, 'join.json'), authorizedKeys: path.join(HOME, '.ssh', 'authorized_keys'), service: path.join(HOME, '.local', 'bin', 'weevils-service'),
   remotes: () => remotesIn(CONFIG_FILE), machineIds: () => w.snapshot().machines.map((m) => m.id), ...(LEAD.on ? { corePort: PORT } : {}),
 })
@@ -797,7 +800,7 @@ const announceAddress = async (url: string, permanent = false) => {
 
 // A computer's quick tunnel comes back under a new address after each restart: weevils takes it for every link it
 // makes and sends the phone the new login link (server/tunnel-link.ts). Only until it has a stable address (below).
-new TunnelFollower({
+if (!LEAD.on || ORCHESTRATOR) new TunnelFollower({
   file: path.join(DATA_DIR, 'link.log'),
   current: () => PUBLIC_URL,
   adopt: adoptPublicUrl,
@@ -820,7 +823,7 @@ const address = new StableAddress({
   // The version report its relay's operator sees (server/relay-installs.ts); WEEVILS_LINK_REPORT=0 keeps it here.
   report: () => installReport(),
 })
-void address.start().catch((e) => console.error('[address]', (e as Error).message))
+if (!LEAD.on || ORCHESTRATOR) void address.start().catch((e) => console.error('[address]', (e as Error).message))
 // The person's own files (server/own-files.ts): on anyone's install but the author's, their weevils' code too.
 const ownDirs = (): OwnDirs => (isAuthor() ? {} : { code: path.resolve(import.meta.dirname, '..') })
 // Settings → Version, with where bringing back a set-aside change stands (server/reapply.ts).
@@ -982,7 +985,15 @@ function requestOrigin(req: http.IncomingMessage, body: { origin?: unknown; forU
 
 // ---------------------------------------------------------------- utilitaires
 
-const json = sendJson
+// A successful JSON mutation is acknowledged only after the vault accepted its checkpoint.
+// Keep the original route result (and any device cookie) private on a failed commit.
+const json: typeof sendJson = (res, status, body) => {
+  if (!fleet || !ORCHESTRATOR || status >= 300 || ['GET', 'HEAD', 'OPTIONS'].includes(res.req?.method ?? 'GET')) return sendJson(res, status, body)
+  void fleet.checkpoint().then(() => sendJson(res, status, body), () => {
+    res.removeHeader('set-cookie')
+    sendJson(res, 503, { error: 'checkpoint_pending' })
+  })
+}
 
 const readBody = (req: http.IncomingMessage, limit = 1 << 20) =>
   new Promise<any>((resolve, reject) => {
@@ -2378,6 +2389,7 @@ const server = http.createServer((req, res) => withLang(requestLang(req), async 
     if (lead) {
       // The members' own protocol, then: a core that does not lead passes the app to the leader (server/lead.ts).
       if (await leadRoute(lead, req, res, url, isLocal(req))) return
+      if (fleet && lead.role === 'leader' && !lead.leading()) return json(res, 503, { error: 'lease_expired' })
       if (lead.role !== 'leader' && !isLocal(req)) {
         if (url.pathname.startsWith('/api/join')) return json(res, 503, { error: tr(M).joinOnHub })
         return lead.proxy(req, res, clientAddress(req))
@@ -2490,6 +2502,7 @@ server.on('upgrade', (req, socket, head) => {
   // A running site's WebSocket (its key in the address, server/site-proxy.ts).
   if (siteProxy.upgrade(req, socket, head)) return
   const url = new URL(req.url ?? '/', 'http://local')
+  if (fleet && ORCHESTRATOR && !lead?.leading()) return void socket.destroy()
   if (lead && lead.role !== 'leader' && !isLocal(req)) return lead.proxyUpgrade(req, socket, head, clientAddress(req))
   // Live voice speaks as the user: a signed-in browser only, never a script on this machine (2026-11-14: a test played
   // recorded questions into it). A test copy opens it with WEEVILS_ALLOW_LOCAL_VOICE=1.

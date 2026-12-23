@@ -16,7 +16,7 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { DATA_DIR, HOME, MACHINE, VAULT_CONF, VAULT_DEPLOY_KEY, VAULT_KEY_FILE, VAULT_STAGING, WEEVBOOK_HUB, vaultRemote } from '../config.ts'
+import { CONFIG_DIR, PROJECTS_DIR, DATA_DIR, HOME, MACHINE, VAULT_CONF, VAULT_DEPLOY_KEY, VAULT_KEY_FILE, VAULT_STAGING, WEEVBOOK_HUB, vaultRemote } from '../config.ts'
 import { tr } from '../i18n.ts'
 import { which } from '../platform.ts'
 import V from '../i18n/weevbook-vault.ts'
@@ -115,7 +115,7 @@ export async function vaultMain(args: string[], out: (line: string) => void): Pr
       }
       case 'restore': {
         // The words are checked before anything is asked of GitHub.
-        const code = opt('--code')
+        const code = args.includes('--code-stdin') ? fs.readFileSync(0, 'utf8').trim() : opt('--code')
         const typed = code ? keyFromCode(code) : null
         // A new install: the person's vault on GitHub, and this machine's deploy key on it (never a new repository).
         const remote = opt('--remote') ?? savedRemote() ?? (await github(false))
@@ -127,6 +127,24 @@ export async function vaultMain(args: string[], out: (line: string) => void): Pr
         }
         const key = readKey(files.key)
         if (!key) return fail(t.noKey(files.key))
+        // An explicit core recovery checks every sealed pack now. Installation is deferred to
+        // the election at daemon start. Never replace the files of an active server from a CLI.
+        if (args.includes('--core')) {
+          const { VaultWitness } = await import('../lead-vault.ts')
+          const { restoreSnapshot, cloneProjects } = await import('../lead-snapshot.ts')
+          const o = { data, config: files.config ?? CONFIG_DIR, projects: opt('--projects') ?? PROJECTS_DIR,
+            staging: path.join(data, 'lead/recovery.git'), remote, key, ssh: vaultSsh(files.deploy) }
+          try {
+            const ticket = await new VaultWitness(o).read(true)
+            const manifest = await restoreSnapshot(o, ticket.state, true)
+            const pending = cloneProjects(o.projects, manifest.repos)
+            fs.writeFileSync(path.join(data, 'lead/pending.json'), JSON.stringify(pending), { mode: 0o600 })
+            out(t.coreReady(pending.length))
+          } catch (e) {
+            if (fresh) fs.rmSync(files.key, { force: true })
+            throw e
+          }
+        }
         if (!savedRemote()) saveRemote(remote)
         const r = await restoreVault({ dir, staging: files.staging, remote, key, machine: MACHINE.id, ssh: vaultSsh(files.deploy) }).catch((e: Error) => {
           // Words of another vault: not kept, so the right ones can be given next.

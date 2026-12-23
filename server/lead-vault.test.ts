@@ -1,0 +1,101 @@
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { DatabaseSync } from 'node:sqlite'
+import { GRACE_MS, LEASE_MS } from './lead-lease.ts'
+import { Observation, VaultWitness, type Ticket } from './lead-vault.ts'
+import { readIndex, snapshot } from './lead-snapshot.ts'
+import { keyFromCode, newKey, recoveryCode, text } from './weevbook/vault.ts'
+
+let root: string, remote: string, key: Buffer
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'core-'))
+  remote = path.join(root, 'store.git')
+  execFileSync('git', ['init', '--bare', '-q', remote])
+  key = newKey()
+})
+afterEach(() => fs.rmSync(root, { recursive: true, force: true }))
+const put = (dir: string, name: string, content: string) => {
+  fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })
+  fs.writeFileSync(path.join(dir, name), content)
+}
+const get = (dir: string, name: string) => fs.readFileSync(path.join(dir, name), 'utf8')
+function member(me: string, k = key) {
+  const data = path.join(root, me, 'data')
+  const config = path.join(root, me, 'config')
+  const projects = path.join(root, me, 'projects')
+  put(config, 'env', 'WEEVILS_MACHINE=' + me + '\nWEEVILS_LANG=en\nEXAMPLE_KEY=' + me)
+  put(config, 'secret', 'fake-' + me)
+  return new VaultWitness({ data, config, projects, staging: path.join(data, 'lead/core.git'), remote, key: k })
+}
+
+it('waits a full observed lease even across clock skew and resets on any new tip', () => {
+  const seen = new Observation()
+  const t: Ticket = { term: 1, tip: 'a', asked: -1e12, holder: 'a', state: 'x' }
+  const span = LEASE_MS + GRACE_MS
+  expect(seen.ready(t, 0)).toBe(false)
+  expect(seen.ready(t, span - 1)).toBe(false)
+  expect(seen.ready({ ...t, tip: 'b' }, span)).toBe(false)
+  expect(seen.ready({ ...t, tip: 'b' }, 2 * span)).toBe(true)
+})
+it('elects one winner, refuses stale publication even with the same machine name and never falls back to local', async () => {
+  const a = member('a'), b = member('b'), c = member('c')
+  await expect(b.read()).rejects.toThrow()
+  const t = await a.seed()
+  await expect(a.seed()).rejects.toThrow()
+  const results = await Promise.allSettled([b.take(t.tip, 'same'), c.take(t.tip, 'same')])
+  expect(results.filter(x => x.status === 'fulfilled')).toHaveLength(1)
+  put(a.o.data, 'boss/ledger.json', 'stale')
+  await expect(a.publish(t, 'a', await snapshot(a.o, t.state))).rejects.toThrow()
+  expect(await a.read(true)).toMatchObject({ term: 1, state: t.state })
+  await expect(c.take(t.tip, 'c')).rejects.toThrow()
+}, 30000)
+
+it('recovers a new home with the words, removes deleted records, includes WAL and leaves unrelated credentials local', async () => {
+  const a = member('source'), { data, config } = a.o
+  const files = ['boss/ledger.json', 'boss/journal.jsonl', 'foryou.json', 'optimizers.json', 'pages/one/index.html', 'automation-configs/one/example', 'tokens.json']
+  for (const name of files) put(data, name, '"violet"')
+  put(data, 'pages/index.json', JSON.stringify([{ root: path.join(data, 'pages/one') }]))
+  put(config, 'memory.json', '"known fact"')
+  put(config, 'vault.key', 'never')
+  put(data, 'local-token', 'never')
+  put(data, 'reports/a.txt', 'x'.repeat(9 << 20))
+  fs.symlinkSync(path.join(config, 'vault.key'), path.join(data, 'reports/link'))
+  const db = new DatabaseSync(path.join(data, 'weevils.db'))
+  db.exec("PRAGMA journal_mode=WAL; CREATE TABLE messages (body TEXT); INSERT INTO messages VALUES ('violet')")
+  const t = await a.seed()
+  db.close()
+  const tree = await text(remote, ['ls-tree', '-r', 'refs/core/state'])
+  expect(tree).not.toMatch(/violet|pages|memory|ledger/)
+  for (const row of tree.split('\n')) {
+    const blob = await text(remote, ['cat-file', 'blob', row.split(/\s+/)[2]])
+    expect(blob).not.toMatch(/known fact|violet|fake-source|WEEVILS_LANG/)
+  }
+  const index = await readIndex(a.o, t.state)
+  expect(index.packs.flatMap(p => p.parts.map(x => x.name))).not.toContain('data/local-token')
+  fs.rmSync(path.join(data, 'boss/ledger.json'))
+  const next = await a.publish(t, 'source', await snapshot(a.o, t.state), true)
+  const bad = member('wrong', newKey())
+  await expect(bad.take(next.tip, 'wrong')).rejects.toThrow()
+  expect(get(bad.o.config, 'secret')).toBe('fake-wrong')
+  const words = recoveryCode(key)
+  fs.rmSync(path.join(root, 'source'), { recursive: true })
+  const b = member('fresh', keyFromCode(words))
+  put(b.o.data, 'local-token', 'mine')
+  put(b.o.data, 'boss/ledger.json', 'old')
+  await b.take(next.tip, 'fresh')
+  expect(fs.existsSync(path.join(b.o.data, 'boss/ledger.json'))).toBe(false)
+  for (const name of files.slice(1)) expect(get(b.o.data, name)).toBe('"violet"')
+  expect(get(b.o.data, 'local-token')).toBe('mine')
+  expect(get(b.o.config, 'env')).toContain('EXAMPLE_KEY=fresh')
+  expect(get(b.o.config, 'env')).not.toContain('source')
+  expect(get(b.o.config, 'memory.json')).toBe('"known fact"')
+  expect(fs.existsSync(path.join(b.o.data, 'reports/link'))).toBe(false)
+  expect(get(b.o.data, 'reports/a.txt').length).toBe(9 << 20)
+  expect(JSON.parse(get(b.o.data, 'pages/index.json'))[0].root).toBe(path.join(b.o.data, 'pages/one'))
+  const copy = new DatabaseSync(path.join(b.o.data, 'weevils.db'))
+  expect(copy.prepare('SELECT * FROM messages').get()).toEqual({ body: 'violet' })
+  copy.close()
+}, 30000)

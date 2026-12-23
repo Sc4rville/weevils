@@ -47,7 +47,7 @@ const GZIP = 2
 /** m, c, a, h: a thread's manifest, journal chunk, attachment, handoff. Step 3: rm and rc, a thread's raw manifest and
  *  raw chunk; km and kb, its checkpoints' manifest and one bundle; x, a piece of the raw map. Step 4: l, its lease.
  *  u: the person's own layer (vault-custom.ts). */
-export type Kind = 'm' | 'c' | 'a' | 'h' | 'rm' | 'rc' | 'km' | 'kb' | 'x' | 'l' | 'u'
+export type Kind = 'm' | 'c' | 'a' | 'h' | 'rm' | 'rc' | 'km' | 'kb' | 'x' | 'l' | 'u' | 'core' | 'core-index' | 'core-lease'
 const hasZstd = typeof (zlib as { zstdCompressSync?: unknown }).zstdCompressSync === 'function'
 
 export class VaultError extends Error {}

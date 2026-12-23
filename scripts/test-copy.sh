@@ -121,12 +121,15 @@ json.dump(out,sys.stdout)' > "$DIR/.codex/auth.json")
     [ -z "${WEEVILS_PROVIDER:-}" ] || provider_env=(-e WEEVILS_PROVIDER="$WEEVILS_PROVIDER")
     run=(node server/index.ts)
     [ "${WEEVILS_COPY_RESTARTABLE:-}" = 1 ] && run=(sh -c 'while :; do node server/index.ts; sleep 1; done')
+    if [ "${WEEVILS_COPY_WAIT:-0}" = 1 ]; then
+      run=(sh -c 'while [ ! -f /copy/ready ]; do sleep 0.2; done; exec "$@"' copy "${run[@]}")
+    fi
     "$DOCKER" run -d --name "$BOX" --init --user "$(id -u):$(id -g)" \
       --label weevils-test-copy="$name" "${claude_mount[@]}" "${codex_mount[@]}" -e WEEVILS_THREADS="${WEEVILS_THREADS:-}" "${provider_env[@]}" -e WEEVILS_STRUCTURED="${WEEVILS_STRUCTURED:-}" \
       -p "127.0.0.1:$port:$port" \
       -v "$DIR:/copy" -v "$deps:/copy/app/node_modules:ro" \
       -e PATH=/copy/bin:/usr/local/bin:/usr/bin:/bin -e HOME=/copy -e TMUX_TMPDIR=/copy -e LANG=C.UTF-8 -e WEEVILS_LANG="${WEEVILS_LANG:-en}" \
-      -e WEEVILS_PORT="$port" -e WEEVILS_HOOK_PORT=$((port + 1)) -e WEEVILS_ORCHESTRATOR="${WEEVILS_COPY_ORCHESTRATOR:-0}" -e WEEVILS_MACHINE=test-copy \
+      -e WEEVILS_PORT="$port" -e WEEVILS_HOOK_PORT=$((port + 1)) -e WEEVILS_ORCHESTRATOR="${WEEVILS_COPY_ORCHESTRATOR:-0}" -e WEEVILS_MACHINE="${WEEVILS_COPY_MACHINE:-test-copy}" \
       -e WEEVILS_HOST=0.0.0.0 -e WEEVILS_ALLOW_LOCAL_VOICE=1 \
       -w /copy/app "$IMAGE" "${run[@]}" >/dev/null
     echo "test copy $name: http://127.0.0.1:$port · folder $DIR · container $BOX"

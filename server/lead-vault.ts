@@ -1,0 +1,195 @@
+// One encrypted lease and one complete state in the existing vault. An atomic push compares
+// both tips when publishing. No member's wall clock decides when another member can lead.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { fileURLToPath } from 'node:url'
+import { git, mktree, NEUTRAL, open, openStaging, readKey, restoreVault, seal, text, vaultSsh, writeBlob } from './weevbook/vault.ts'
+import { cloneProjects, readIndex, restoreSnapshot, snapshot, type Location } from './lead-snapshot.ts'
+import { GRACE_MS, LEASE_MS, MARGIN_MS } from './lead-lease.ts'
+
+const LEASE = 'refs/core/lease', STATE = 'refs/core/state'
+const worker = fileURLToPath(import.meta.url)
+export type Ticket = { term: number; holder: string; state: string; tip: string; asked: number; lifetime?: number }
+const oid = (s: string) => /^[a-f0-9]{40}$/.test(s)
+export function location(home = os.homedir()) {
+  const data = path.join(home, '.local/share/weevils'), config = path.join(home, '.config/weevils')
+  const staging = path.join(data, 'lead/core.git')
+  const projects = process.env.WEEVILS_PROJECTS?.split(':')[0] || path.join(home, 'projects')
+  const key = readKey(path.join(config, 'vault.key'))
+  if (!key) throw new Error('missing_vault_key')
+  const v = process.env.WEEVILS_VAULT?.trim()
+  const remote: string = v && v !== '1' ? v : JSON.parse(fs.readFileSync(path.join(config, 'vault.json'), 'utf8')).remote
+  if (!remote || /^-|^0$/.test(remote)) throw new Error('missing_vault')
+  return { data, config, staging, projects, key, remote, ssh: vaultSsh(path.join(config, 'vault-deploy')) }
+}
+
+export class VaultWitness {
+  o: Location & { remote: string; ssh?: string }
+  constructor(o: VaultWitness['o']) { this.o = o }
+  private env(): Record<string, string> { return this.o.ssh ? { GIT_SSH_COMMAND: this.o.ssh } : {} }
+  async read(withState = false): Promise<Ticket> {
+    const { remote, staging, key } = this.o
+    await openStaging(staging)
+    await git(staging, ['fetch', '-q', '--no-tags', '--no-write-fetch-head', remote, '+' + LEASE + ':refs/read/lease',
+      ...(withState ? ['+' + STATE + ':refs/read/state'] : [])], { env: this.env(), timeoutMs: withState ? 900_000 : 20_000 })
+    const tip = await text(staging, ['rev-parse', 'refs/read/lease'])
+    const record = JSON.parse(open(key, 'fleet', 'core-lease', (await git(staging, ['cat-file', 'blob', tip + ':l'])).out).toString())
+    if (!oid(record.state) || !Number.isSafeInteger(record.term) || typeof record.holder !== 'string') throw new Error('invalid_lease')
+    if (withState && await text(staging, ['rev-parse', 'refs/read/state']) !== record.state) throw new Error('state_mismatch')
+    return { ...record, tip, asked: 0 }
+  }
+  async publish(old: Ticket | null, holder: string, state: string, take = false): Promise<Ticket> {
+    const { remote, staging, key } = this.o
+    if (!oid(state) || (old && !oid(old.tip))) throw new Error('invalid_tip')
+    const record = { lifetime: LEASE_MS + GRACE_MS, term: (old?.term ?? 0) + Number(take), holder, state }
+    const id = await writeBlob(staging, seal(key, 'fleet', 'core-lease', Buffer.from(JSON.stringify(record))))
+    const tree = await mktree(staging, ['100644 blob ' + id + '\tl'])
+    const tip = await text(staging, ['commit-tree', tree, '-m', 'lease'], { env: NEUTRAL })
+    const changed = old?.state !== state
+    const asked = Date.now()
+    await git(staging, ['push', '-q', '--atomic', '--force-with-lease=' + LEASE + ':' + (old?.tip ?? ''),
+      ...(changed ? ['--force-with-lease=' + STATE + ':' + (old?.state ?? '')] : []),
+      remote, tip + ':' + LEASE, ...(changed ? [state + ':' + STATE] : [])],
+      { env: this.env(), timeoutMs: old ? LEASE_MS - MARGIN_MS : 900_000 })
+    await git(staging, ['update-ref', 'refs/local/state', state])
+    return { ...record, asked, tip }
+  }
+  async seed() {
+    await openStaging(this.o.staging)
+    return this.publish(null, '', await snapshot(this.o))
+  }
+  async take(expected: string, me: string) {
+    const cur = await this.read(true)
+    if (cur.tip !== expected) throw new Error('lease_changed')
+    await restoreSnapshot(this.o, cur.state)
+    return this.publish(cur, me, cur.state, true)
+  }
+}
+
+// A candidate must observe the exact same immutable commit for the full quiet window.
+// Observations never survive a process restart. A failed read cannot create an empty lease.
+export class Observation {
+  private tip = ''
+  private since = 0
+  ready(t: Ticket, now = performance.now()) {
+    if (t.tip !== this.tip) { this.tip = t.tip; this.since = now }
+    return !t.holder || now - this.since >= Math.max(t.lifetime ?? 0, LEASE_MS + GRACE_MS)
+  }
+}
+
+export class VaultFleet {
+  private vault: VaultWitness
+  private ticket: Ticket | null
+  private seen = new Observation()
+  private pending = Promise.resolve()
+  private writes = Promise.resolve()
+  private queued?: Promise<void>
+  private polling = false
+  private syncing = false
+  private stopped = false
+  private until = 0
+  private monotonic = 0
+  constructor(ticket: Ticket | null) {
+    this.vault = new VaultWitness(location())
+    this.ticket = ticket
+    if (ticket) this.accept(ticket)
+  }
+  private accept(t: Ticket) {
+    this.ticket = t
+    this.until = t.asked + LEASE_MS - MARGIN_MS
+    this.monotonic = performance.now() + this.until - Date.now()
+  }
+  valid() { return !this.stopped && Date.now() < this.until && performance.now() < this.monotonic }
+  deadline() { return this.until }
+  stop() { this.stopped = true }
+  async poll(me: string, ready: boolean, update: (t: Ticket) => void, restart: () => void) {
+    if (this.polling || this.stopped) return
+    this.polling = true
+    try {
+      const t = await this.vault.read()
+      update(t)
+      if (!this.stopped && ready && this.seen.ready(t)) {
+        const file = path.join(this.vault.o.data, 'lead/candidate')
+        fs.writeFileSync(file, JSON.stringify({ tip: t.tip, me }), { mode: 0o600 })
+        restart()
+      }
+    } catch { console.warn('[fleet] witness unavailable') }
+    finally { this.polling = false }
+  }
+  // Refresh journals in the background. The independent journal lock prevents competing with
+  // a local push. A busy staging area or an incomplete GitHub login is retried on the next pass.
+  async refresh(me: string) {
+    if (this.syncing || this.stopped) return
+    this.syncing = true
+    try {
+      await promisify(execFile)(process.execPath, [worker, 'refresh', me], { timeout: 1_800_000 })
+    } catch { console.warn('[fleet] project or journal sync pending') }
+    finally { this.syncing = false }
+  }
+  // Serialize only the short CAS. Packing is outside this queue so renewals continue.
+  renew(state?: string) {
+    const next = this.pending.then(async () => {
+      const t = this.ticket
+      if (!t || !this.valid()) throw new Error('lease_ended')
+      const r = await this.vault.publish(t, t.holder, state ?? t.state)
+      if (!this.valid()) throw new Error('lease_ended')
+      this.accept(r)
+    })
+    this.pending = next.catch(() => {})
+    return next
+  }
+  checkpoint() {
+    if (this.queued) return this.queued
+    const next = this.writes.then(async () => {
+      this.queued = undefined
+      if (!this.ticket || !this.valid()) throw new Error('lease_ended')
+      const prev = this.ticket.state
+      const { stdout } = await promisify(execFile)(process.execPath, [worker, 'pack', prev], { timeout: 300_000 })
+      const state = stdout.trim()
+      if (state !== prev) await this.renew(state)
+      if (!this.valid()) throw new Error('lease_ended')
+    })
+    this.queued = next
+    this.writes = next.catch(() => {})
+    return next
+  }
+}
+
+async function main() {
+  const [cmd, arg, me] = process.argv.slice(2)
+  const o = location(), vault = new VaultWitness(o)
+  if (cmd === 'seed') { await vault.seed(); return }
+  if (cmd === 'pack') { console.log(await snapshot(o, arg)); return }
+  if (cmd === 'take') { console.log(JSON.stringify(await vault.take(arg, me))); return }
+  if (cmd === 'refresh') {
+    await restoreVault({ dir: path.join(o.data, 'weevbook'), staging: path.join(o.data, 'vault.git'), remote: o.remote, key: o.key, ssh: o.ssh, machine: arg })
+    const pending = path.join(o.data, 'lead/pending.json')
+    if (!fs.existsSync(pending) || !JSON.parse(fs.readFileSync(pending, 'utf8')).length) return
+  }
+  if (['refresh', 'join', 'verify', 'projects'].includes(cmd)) {
+    // Project refresh uses its own refs so it cannot change the election's observation.
+    if (cmd === 'refresh') vault.o = { ...o, staging: path.join(o.data, 'lead/refresh.git') }
+    const t = await vault.read(true)
+    const m = await readIndex(vault.o, t.state)
+    if (cmd === 'verify') {
+      await restoreSnapshot(vault.o, t.state, true)
+      return
+    }
+    if (cmd === 'join') {
+      const r = await restoreVault({ dir: path.join(o.data, 'weevbook'), staging: path.join(o.data, 'vault.git'), remote: o.remote, key: o.key, ssh: o.ssh, machine: arg })
+      if (r.differ.length) throw new Error('divergent_journals')
+    }
+    const pending = cloneProjects(o.projects, m.repos)
+    fs.writeFileSync(path.join(o.data, 'lead/pending.json'), JSON.stringify(pending), { mode: 0o600 })
+    if (pending.length) process.exitCode = 3
+    return
+  }
+  throw new Error('unknown_action')
+}
+if (process.argv[1] === worker) void main().catch(e => {
+  console.error('[fleet]', e instanceof Error ? e.message : 'unavailable')
+  process.exitCode = 1
+})

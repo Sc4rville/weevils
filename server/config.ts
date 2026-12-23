@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { servicePath } from './platform.ts'
+import { acquire } from './lead-boot.ts'
 import { leadStart } from './lead-role.ts'
 
 export const HOME = os.homedir()
@@ -15,6 +16,49 @@ try {
   }
 } catch {
   /* pas de config : valeurs par défaut */
+}
+export const DATA_DIR = path.join(HOME, '.local', 'share', 'weevils')
+/** Nom d'hôte réduit comme le fait install.sh (slug) : minuscules, [a-z0-9-], 20 caractères. */
+export const hostSlug = (host: string) =>
+  host.split('.')[0].toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 20) || 'main'
+
+/**
+ * Identifiant de cette machine : WEEVILS_MACHINE (install.sh l'écrit), sinon le nom d'hôte, retenu au premier lancement
+ * (DATA_DIR/machine-id) pour rester stable.
+ */
+function machineId(): string {
+  const env = process.env.WEEVILS_MACHINE?.trim()
+  if (env) return env
+  const file = path.join(DATA_DIR, 'machine-id')
+  try {
+    const saved = fs.readFileSync(file, 'utf8').trim()
+    if (saved) return saved
+  } catch {
+    /* pas encore choisi */
+  }
+  const id = hostSlug(os.hostname())
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true })
+    fs.writeFileSync(file, id + '\n')
+  } catch {
+    /* lecture seule : le nom d'hôte sera recalculé au prochain lancement */
+  }
+  return id
+}
+const machine = machineId()
+export const MACHINE = {
+  id: machine,
+  name: process.env.WEEVILS_MACHINE_NAME || process.env.WEEVILS_MACHINE || machine,
+}
+
+export const VAULT_FLEET = process.env.WEEVILS_LEAD === '1' && process.env.WEEVILS_LEAD_VAULT === '1'
+export const fleetTicket = VAULT_FLEET ? acquire(DATA_DIR, machine) : null
+if (fleetTicket) {
+  // systemd supplied the old settings before promotion. Re-read only the portable keys.
+  for (const line of fs.readFileSync(CONFIG_FILE, 'utf8').split('\n')) {
+    const m = /^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line)
+    if (m) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')
+  }
 }
 // The settings the fleet's leader shares (docs/project/core-everywhere.md): written when this machine became leader,
 // they only fill what this machine's own file leaves unset.
@@ -54,7 +98,6 @@ export const PROJECT_ROOTS = (process.env.WEEVILS_PROJECTS || path.join(HOME, 'p
 export const PROJECTS_DIR = PROJECT_ROOTS[0]
 export const CLAUDE_DIR = path.join(HOME, '.claude', 'projects')
 export const CODEX_DIR = path.join(process.env.CODEX_HOME ?? path.join(HOME, '.codex'), 'sessions')
-export const DATA_DIR = path.join(HOME, '.local', 'share', 'weevils')
 /**
  * The first start of this install (docs/onboarding.md « Consent »), written once in DATA_DIR/installed-at. An install
  * that already ran before that file existed (it has a state of its own: state.json, setup.json or tokens.json) gets 0:
@@ -131,39 +174,6 @@ export function insideRoots(dir: string | undefined, roots: readonly string[] = 
   })
 }
 
-/** Nom d'hôte réduit comme le fait install.sh (slug) : minuscules, [a-z0-9-], 20 caractères. */
-export const hostSlug = (host: string) =>
-  host.split('.')[0].toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 20) || 'main'
-
-/**
- * Identifiant de cette machine : WEEVILS_MACHINE (install.sh l'écrit), sinon le nom d'hôte, retenu au premier lancement
- * (DATA_DIR/machine-id) pour rester stable.
- */
-function machineId(): string {
-  const env = process.env.WEEVILS_MACHINE?.trim()
-  if (env) return env
-  const file = path.join(DATA_DIR, 'machine-id')
-  try {
-    const saved = fs.readFileSync(file, 'utf8').trim()
-    if (saved) return saved
-  } catch {
-    /* pas encore choisi */
-  }
-  const id = hostSlug(os.hostname())
-  try {
-    fs.mkdirSync(DATA_DIR, { recursive: true })
-    fs.writeFileSync(file, id + '\n')
-  } catch {
-    /* lecture seule : le nom d'hôte sera recalculé au prochain lancement */
-  }
-  return id
-}
-const machine = machineId()
-export const MACHINE = {
-  id: machine,
-  name: process.env.WEEVILS_MACHINE_NAME || process.env.WEEVILS_MACHINE || machine,
-}
-
 /**
  * Threads (docs/spec, step 4): one conversation is one weevbook thread, whatever engines carried it; the dispatcher
  * places every turn, and the app shows no relay. Off unless WEEVILS_THREADS=1: then the app is exactly as before. It
@@ -204,7 +214,7 @@ export function weevbookHub(value = process.env.WEEVILS_WEEVBOOK_HUB?.trim() ?? 
 }
 /** The hub threads use when none is set: the machine that serves the app keeps it. */
 const threadsHub = () => (!THREADS ? '' : (process.env.WEEVILS_ORCHESTRATOR || (process.env.WEEVILS_MACHINE ? '0' : '1')) === '1' ? 'here' : 'main')
-export const WEEVBOOK_HUB = weevbookHub(process.env.WEEVILS_WEEVBOOK_HUB?.trim() || threadsHub())
+export const WEEVBOOK_HUB = VAULT_FLEET ? null : weevbookHub(process.env.WEEVILS_WEEVBOOK_HUB?.trim() || threadsHub())
 
 /**
  * The vault (docs/spec/07-vault.md): the weevbook's journals and attachments, encrypted, pushed to a git remote the
@@ -230,7 +240,7 @@ export function vaultRemote(value = process.env.WEEVILS_VAULT?.trim() ?? ''): st
  * The core runs on every machine of the fleet; one leads (docs/project/core-everywhere.md, WEEVILS_LEAD=1). Decided here,
  * before anything starts: the witness confirms a leader at each start (server/lead-role.ts).
  */
-export const LEAD = leadStart({ dataDir: DATA_DIR, configDir: CONFIG_DIR, me: machine })
+export const LEAD = leadStart({ dataDir: DATA_DIR, configDir: CONFIG_DIR, me: machine, vaultTerm: fleetTicket?.term })
 /** L'orchestrateur (la bande du haut) tourne sur une seule machine : celle qui sert l'app (the leader, with WEEVILS_LEAD). */
 export const ORCHESTRATOR = LEAD.on ? LEAD.role === 'leader' : (process.env.WEEVILS_ORCHESTRATOR || (process.env.WEEVILS_MACHINE ? '0' : '1')) === '1'
 /** Autres weevilsd à fédérer : « pc=http://127.0.0.1:4192 ». With WEEVILS_LEAD, the leader federates every other member

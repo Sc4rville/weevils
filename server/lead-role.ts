@@ -134,7 +134,7 @@ export function decideStart(o: { me: string; was: RoleFile | null; main: boolean
 }
 
 /** What config.ts asks while it loads. WEEVILS_LEAD=1 turns this on; otherwise the role is the old fixed one. */
-export function leadStart(o: { dataDir: string; configDir: string; me: string; env?: NodeJS.ProcessEnv }): LeadStart {
+export function leadStart(o: { dataDir: string; configDir: string; me: string; vaultTerm?: number; env?: NodeJS.ProcessEnv }): LeadStart {
   const env = o.env ?? process.env
   const hubAlias = hubAliasIn(o.configDir, env)
   const remotes = (env.WEEVILS_REMOTES ?? '').trim()
@@ -143,6 +143,9 @@ export function leadStart(o: { dataDir: string; configDir: string; me: string; e
   const members = [remotes, hub && fwd && !new RegExp(`(^|,)\\s*${hub.id}=`).test(remotes) ? `${hub.id}=http://127.0.0.1:${fwd}` : ''].filter(Boolean).join(',')
   const main = (env.WEEVILS_ORCHESTRATOR || (env.WEEVILS_MACHINE ? '0' : '1')) === '1'
   if (env.WEEVILS_LEAD?.trim() !== '1') return { on: false, role: main ? 'leader' : 'follower', term: 0, hubAlias, members, why: 'off' }
+  if (env.WEEVILS_LEAD_VAULT === '1') {
+    return { on: true, role: o.vaultTerm ? 'leader' : 'follower', term: o.vaultTerm ?? 0, hubAlias, members, why: 'vault' }
+  }
   const d = decideStart({ me: o.me, was: readRole(o.dataDir), main: main && !hubAlias, witness: (op) => witnessSync(o.dataDir, hubAlias, o.me, op) })
   try {
     writeRole(o.dataDir, { role: d.role, term: d.term, at: Date.now(), why: d.why })

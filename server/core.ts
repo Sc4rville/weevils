@@ -64,7 +64,7 @@ import { capHere } from './machine-cap.ts'
 import { type RunResult, runHere } from './run-on.ts'
 import { weevbookDetail } from './offline-machines.ts'
 import { SeenThreads } from './seen-threads.ts'
-import { autoPins, firstGithubPins, storageRepo } from './auto-pins.ts'
+import { autoPinsToClear, firstGithubPins, storageRepo } from './auto-pins.ts'
 import { ConversationStore, parseExport, readExportFile } from './conversations.ts'
 import { llmClassify, ruleMatch } from './classify.ts'
 import { Push } from './push.ts'
@@ -1033,19 +1033,22 @@ export class Weevils {
     this.snap = null
     this.bump()
   }
-  /** The side bar shows what is pinned: a repo met in use is pinned once (auto-pins.ts). A conversation started with no
-   *  repo is never pinned: the side bar's strip shows it while recent. */
-  autoPinTick(now = Date.now()) {
-    const snap = this.snapshot()
+  /** Once, on an install from before 2026-12-23: a repo met in use was pinned by itself (the former auto-pins rule), so
+   *  the side bar showed projects the person never pinned as pinned. Those pins go: each pinned repo of a project the
+   *  former rule had met (factory.metRepos), weevils' own aside. A repo the person pins from now on stays pinned; one
+   *  not pinned shows only while it works (shared/side-bar-projects.ts). What went is kept in factory.autoPinsCleared. */
+  clearAutoPins() {
     const f = this.factory
-    const projects = snap.projects.filter((p) => p.id !== MISC && p.id !== 'auto' && !/^auto-[0-9a-f]{10}$/.test(p.id) && p.kind !== 'installation' && !f.hidden.includes(p.id))
-    const r = autoPins(projects, { repos: f.metRepos ?? [], firstRun: f.metRepos === undefined }, this.pinnedRepos, now)
-    const changed = r.pinRepos.length || f.metRepos === undefined || r.met.repos.length !== f.metRepos.length
-    if (!changed) return
-    for (const repo of r.pinRepos) if (/^[\w.@+-]+$/.test(repo) && !this.pinnedRepos.includes(repo)) this.pinnedRepos.push(repo)
-    this.setFactory((x) => {
-      x.metRepos = r.met.repos
-    })
+    if (f.autoPinsCleared || !f.metRepos?.length) {
+      if (!f.autoPinsCleared && f.metRepos) this.setFactory((x) => { x.autoPinsCleared = [] })
+      return
+    }
+    const projects = this.snapshot().projects
+    const self = this.installationIdentity.repositoryDirectory ? path.basename(this.installationIdentity.repositoryDirectory) : undefined
+    const drop = autoPinsToClear(this.pinnedRepos, f.metRepos, (repo) => projects.find((p) => p.repos.includes(repo))?.id ?? this.productOfRepo(repo), self)
+    this.pinnedRepos = this.pinnedRepos.filter((r) => !drop.includes(r))
+    if (drop.length) console.log(`[pins] pins written by the former auto-pin rule removed: ${drop.join(', ')}`)
+    this.setFactory((x) => { x.autoPinsCleared = drop })
   }
 
   /** A fresh install (nothing pinned, nothing switched off yet): the person's most recently active GitHub repos pinned
@@ -1271,7 +1274,7 @@ export class Weevils {
       setInterval(() => void work.refresh(), 60_000)
     }
     setInterval(() => void this.watchImports(), 30_000)
-    setInterval(() => this.autoPinTick(), 10_000)
+    setTimeout(() => this.clearAutoPins(), 10_000)
     setTimeout(() => void this.githubFirstPins(), 20_000)
     setInterval(() => void this.githubFirstPins(), 10 * 60_000)
     setInterval(() => void this.keepRemoteThreads(), 30_000)

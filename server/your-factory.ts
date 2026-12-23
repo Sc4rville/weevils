@@ -173,9 +173,11 @@ export interface FactoryState {
   /** Kept from 2026-11-26, read by no side bar since 2026-11-27: a conversation started with no repo is never pinned,
    *  the side bar's strip shows it while recent. */
   pinnedSessions?: string[]
-  /** What the side bar has already met (auto-pins.ts): a repo is pinned once, the first time it shows up in use, never
-   *  again after it was unpinned. */
+  /** What the former auto-pin rule had met (until 2026-12-23, a repo was pinned by itself the first time it showed up in
+   *  use): read once by core.ts clearAutoPins, never written again. */
   metRepos?: string[]
+  /** The pins clearAutoPins removed (empty: it ran and found none): set once, never run again. */
+  autoPinsCleared?: string[]
   metSessions?: string[]
   /** A fresh install's most recent GitHub repos were pinned, or it had choices of its own (core.ts githubFirstPins). */
   githubPinned?: boolean

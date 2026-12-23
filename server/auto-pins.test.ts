@@ -1,25 +1,14 @@
-// The side bar shows what is pinned (2026-11-26): a repo is pinned once, the first time it shows up in use, so a fresh
-// install's side bar is never empty; unpinned, it stays out. A conversation started with no repo is never pinned
-// (2026-11-27). A fresh install pins its most recent GitHub repos once.
+// Pins are the person's own (2026-12-23): the pins the former auto-pin rule wrote are named for removal, once; a fresh
+// install still pins its most recent GitHub repos once.
 import { expect, it } from 'vitest'
-import type { Project } from '../shared/api.ts'
-import { autoPins, firstGithubPins, GITHUB_RECENT, RECENT } from './auto-pins.ts'
+import { autoPinsToClear, firstGithubPins, GITHUB_RECENT } from './auto-pins.ts'
 
 const NOW = 1_800_000_000_000
-const p = (id: string, ago: number, repos = [id]): Project => ({ id, name: id, kind: 'repo', repos, where: {}, lastActivityAt: NOW - ago }) as Project
 
-it('a fresh install pins the repos it meets in use, not the old ones', () => {
-  const r = autoPins([p('shop', 3600_000), p('old', RECENT + 1)], { repos: [], firstRun: true }, [], NOW)
-  expect(r.pinRepos).toEqual(['shop'])
-  expect(r.met).toEqual({ repos: ['shop', 'old'], firstRun: false })
-})
-
-it('an install where repos were already pinned keeps that choice: what was there is not pinned on the first run', () => {
-  expect(autoPins([p('hendrix', 60_000), p('pli', 60_000)], { repos: [], firstRun: true }, ['pli'], NOW).pinRepos).toEqual([])
-})
-
-it('something met once is never pinned again (unpinned, it stays out); a new one is', () => {
-  expect(autoPins([p('hendrix', 60_000), p('fresh', 60_000)], { repos: ['hendrix'], firstRun: false }, ['pli'], NOW).pinRepos).toEqual(['fresh'])
+it('names the pins of the projects the former rule met, by repo or by project, never weevils itself', () => {
+  const owner = (r: string) => ({ 'site-2499': 'site', 'shop-web': 'shop' })[r] ?? r
+  expect(autoPinsToClear(['tool', 'site-2499', 'shop-web', 'weevils', 'notes'], ['weevils', 'tool', 'site', 'thesis'], owner, 'weevils')).toEqual(['tool', 'site-2499'])
+  expect(autoPinsToClear(['notes'], [], owner)).toEqual([])
 })
 
 const gh = (name: string, days: number, description = '') => ({ name, pushedAt: NOW - days * 86_400_000, description })

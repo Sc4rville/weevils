@@ -15,7 +15,7 @@ import LoadingMessages from '../../src/i18n/loading.ts'
 import PB from '../../src/i18n/page-band.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
 import { selfProject } from '../../src/ui/recursive-identity.ts'
-import { autoOfSession } from '../../src/ui/auto-model.ts'
+import { pinnedProject as pinnedByPerson, projectBusy } from '../../shared/side-bar-projects.ts'
 import { AUTO_COLOR, sessionColor } from '../../src/ui/project-color.ts'
 import { Collapse, Composer, ToolIcon } from '../../src/ui/bits.tsx'
 import { focusBoss } from '../../src/ui/follow.ts'
@@ -90,19 +90,16 @@ export function mothersOf(folders: string[]): Mother[] {
   return [...by.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/** A repo is in the side bar only while it is pinned (2026-11-26: a repo not pinned leaves it, whatever its
- *  conversations do; it stays in Your factory's Projects, one switch away). weevils itself is always there, never
- *  pinned. One rule, used by the side bar and by its switch here. */
+/** The pin rule: a repo pinned by the person is always in the side bar (Your factory's switch reads this); one not
+ *  pinned shows only while it works or just finished (shownNow). weevils itself is always there, never pinned. */
 export function inSideBar(snap: Snapshot, p: Project): boolean {
   if (selfProject(p)) return true
-  if (snap.hiddenProjects?.includes(p.id)) return false
-  return p.repos.some((r) => snap.pinnedRepos.includes(r)) || snap.pinnedRepos.includes(p.id)
+  return pinnedByPerson(snap, p)
 }
 
 /** A project carries its pin in the side bar: one of its repos (or itself) pinned, and not switched off. */
 export function pinnedProject(snap: Snapshot, p: Project): boolean {
-  if (snap.hiddenProjects?.includes(p.id) || flipped.get(p.id) === false) return false
-  return flipped.get(p.id) === true || p.repos.some((r) => snap.pinnedRepos.includes(r)) || snap.pinnedRepos.includes(p.id)
+  return flipped.get(p.id) ?? pinnedByPerson(snap, p)
 }
 
 /** A switch just flipped, shown at once by the switch and by the side bar until the server's snapshot says the same
@@ -115,15 +112,13 @@ export function flipProject(id: string, on: boolean | null) {
   else flipped.set(id, on)
   flipEmit()
 }
-/** One of the person's conversations in this project works or waits on them (an automation's run shows under
- *  Autonomous instead). */
-export const busyProject = (snap: Pick<Snapshot, 'sessions' | 'optimizers'>, p: Pick<Project, 'id'>): boolean =>
-  snap.sessions.some((s) => !s.archived && s.projectId === p.id && (s.status === 'working' || s.status === 'needs_user') && !autoOfSession(snap, s.id))
-/** Whether a project shows in the side bar now: always while one of its conversations works or waits on you (a session
- *  started on a repo nobody pinned, by weevboss or on another machine, is never out of reach, 2026-12-22),
- *  else a switch just flipped, else the pin rule (inSideBar). Its pin mark still says only whether it is pinned. */
-export function shownNow(snap: Snapshot, p: Project): boolean {
-  return busyProject(snap, p) || (flipped.get(p.id) ?? inSideBar(snap, p))
+/** Not pinned, it shows while one of the person's conversations in it works, and 15 minutes after the last one finished
+ *  (shared/side-bar-projects.ts projectBusy). */
+export const busyProject = (snap: Pick<Snapshot, 'sessions' | 'optimizers'>, p: Pick<Project, 'id'>, now = Date.now()): boolean => projectBusy(snap, p.id, now)
+/** Whether a project shows in the side bar now: while it works or just finished (busyProject), pinned or not, switched
+ *  off or not; else a switch just flipped, else the pin rule (inSideBar). Its pin mark says only whether it is pinned. */
+export function shownNow(snap: Snapshot, p: Project, now = Date.now()): boolean {
+  return busyProject(snap, p, now) || (flipped.get(p.id) ?? inSideBar(snap, p))
 }
 /** A repo pinned in the side bar or taken out of it, shown at once (the side bar's pin, Your factory's switch). */
 export function showProject(r: { id: string; repos: string[] }, on: boolean) {

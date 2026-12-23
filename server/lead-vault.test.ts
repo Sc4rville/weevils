@@ -105,3 +105,22 @@ it('recovers a new home with the words, removes deleted records, includes WAL an
   expect(copy.prepare('SELECT * FROM messages').get()).toEqual({ body: 'violet' })
   copy.close()
 }, 30000)
+
+it('discovers new GitHub projects from an encrypted lease without fetching state or exposing local URLs', async () => {
+  const a = member('a'), b = member('b')
+  const first = await a.seed()
+  const add = (name: string, remote: string) => {
+    const dir = path.join(a.o.projects, name)
+    execFileSync('git', ['init', '-q', dir])
+    execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', remote])
+  }
+  add('garden', 'git@github.com:example/my-garden.git')
+  add('local', '/tmp/local')
+  add('vault', 'git@github.com:example/weevbook-vault.git')
+  const state = await snapshot(a.o, first.state)
+  const t = await a.publish(first, 'a', state, true)
+  await a.publish(t, 'a', state)
+  expect((await b.read()).repos).toEqual({ garden: 'example/my-garden' })
+  expect(await text(b.o.staging, ['show-ref'])).not.toContain(state)
+  expect(await text(remote, ['cat-file', 'blob', 'refs/core/lease:l'])).not.toContain('garden')
+}, 30000)

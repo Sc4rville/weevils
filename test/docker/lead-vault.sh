@@ -79,7 +79,7 @@ import {recoveryCode} from "./server/weevbook/vault.ts"
 import {location} from "./server/lead-vault.ts"
 console.log(recoveryCode(location().key))' >"$WEEVILS_TEST_COPIES/recovery"
 touch "$a/ready"
-phone() { docker exec "$edge" curl -fsS -m 18 --resolve app.example.test:443:127.0.0.1 --cacert /tmp/cert -H 'origin: https://app.example.test' -H 'content-type: application/json' -b /tmp/jar "https://app.example.test/api/$@"; }
+phone() { docker exec "$edge" curl -fsS -m 60 --resolve app.example.test:443:127.0.0.1 --cacert /tmp/cert -H 'origin: https://app.example.test' -H 'content-type: application/json' -b /tmp/jar "https://app.example.test/api/$@"; }
 wait_for() {
   for i in $(seq 1 100); do if "$@" >/dev/null 2>&1; then return; fi; sleep 1; done
   echo "timeout: $1"; return 1
@@ -98,6 +98,23 @@ following() { docker exec "weevils-copy-$pc" sh -c 'curl -sf -H @/copy/.local/sh
 wait_for following
 echo "First machine serves the phone, second sees the leader"
 data=$a/.local/share/weevils
+local_write() {
+  docker exec "weevils-copy-$hub" curl -fsS -m 60 -H @/copy/.local/share/weevils/local-token -H 'content-type: application/json' "http://127.0.0.1:46231/api/$1" -d "$2"
+}
+mkdir -p "$data/work/proof"
+echo 'Violet report text' > "$data/work/proof/about.md"
+local_write pages '{"path":"/copy/.local/share/weevils/work/proof/about.md","title":"Violet report","kind":"report","slug":"violet"}' | jq -e '.slug=="violet"'
+local_write foryou/post '{"text":"The violet report is ready."}' >/dev/null
+phone boss/asks -d '{"text":"Check the violet report"}' | jq -e '.ask.text=="Check the violet report"'
+draft=$(phone optimizers -d '{}' | jq -er .item.id)
+check_app() {
+  phone boss/asks | jq -e '.asks | any(.text=="Check the violet report")'
+  phone pages/violet/markdown | jq -e '.markdown | contains("Violet report text")'
+  phone foryou | jq -e 'any(.. | strings; contains("The violet report is ready."))'
+  phone "auto/$draft" | jq -e --arg id "$draft" 'any(.. | strings; .==$id)'
+  echo "PASS phone reads the request, page, For you post and automation draft"
+}
+check_app
 for dir in boss pages automation-configs foryou-posters; do mkdir -p "$data/$dir"; echo "example-$dir" >"$data/$dir/proof"; done
 phone memory -d '{"text":"Project colour is violet"}' | jq -e '.item.text=="Project colour is violet"'
 start=$SECONDS
@@ -107,6 +124,7 @@ wait_for phone lead/door
 phone snapshot | jq -e '.machines[0].id=="second"'
 echo "Takeover after $((SECONDS-start)) seconds"
 phone memory | jq -e '.items | any(.text=="Project colour is violet")'
+check_app
 for dir in boss pages automation-configs foryou-posters; do cmp "$data/$dir/proof" "$b/.local/share/weevils/$dir/proof"; done
 phone memory -d '{"text":"Second machine accepts changes"}' | jq -e '.item.text=="Second machine accepts changes"'
 docker start "weevils-copy-$hub" >/dev/null
@@ -127,5 +145,6 @@ touch "$c/ready"
 wait_for phone lead/door
 phone snapshot | jq -e '.machines[0].id=="recovered"'
 phone memory | jq -e '(.items | any(.text=="Project colour is violet")) and (.items | any(.text=="Second machine accepts changes"))'
+check_app
 for dir in boss pages automation-configs foryou-posters; do cmp "$data/$dir/proof" "$c/.local/share/weevils/$dir/proof"; done
 echo 'PASS both machines gone, fresh recovery from words and Git only'

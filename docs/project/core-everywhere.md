@@ -53,7 +53,7 @@ After loss of all members, install the same release with the full tools, stop th
 
 ### Rehearsal
 
-Run `test/docker/join-vault.sh` and `test/docker/lead-vault.sh`. The latter uses a private network, a bare Git remote, two relay processes, an HTTPS test proxy and disposable app homes. It kills a relay and then the original host immediately after a memory write. It tests takeover, the same cookie, new writes, returning-host fencing and recovery from words after both hosts disappear. The data is synthetic. The test does not measure GitHub throughput or run paid agents. The mac-install workflow runs the join fixture on hosted Macs.
+Run `test/docker/join-vault.sh` and `test/docker/lead-vault.sh`. The latter uses a private network, a bare Git remote, two relay processes, an HTTPS test proxy and disposable app homes. It kills a relay and then the original host immediately after a memory write. It tests takeover, the same cookie, new writes, returning-host fencing and recovery from words after both hosts disappear. Run the latter with `WEEVILS_COPY_LARGE=1` for a 384 MiB archive, a 16 MiB addition, byte comparison and loss of the Git witness. The data is synthetic. The test does not measure GitHub throughput or run paid agents. The mac-install workflow runs the join fixture on hosted Macs.
 
 ## Original SSH design
 

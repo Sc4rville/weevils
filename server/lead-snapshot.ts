@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { DatabaseSync, backup } from 'node:sqlite'
-import { git, githubRepo, mktree, NEUTRAL, open, seal, sha256, text, writeBlob } from './weevbook/vault.ts'
+import { git, githubRepo, mktree, open, seal, sha256, writeBlob } from './weevbook/vault.ts'
 import { sharedSetting } from './lead-boot.ts'
 import { mergeState } from './lead-mirror.ts'
 
@@ -191,8 +191,9 @@ export async function snapshot(o: Location, previous?: string) {
   const m: Index = { v: 1, data: o.data, projects: o.projects, repos, packs }
   if (prior && serial(m).equals(serial(prior))) return previous!
   const id = await writeBlob(o.staging, seal(o.key, 'fleet', 'core-index', serial(m)))
-  const tree = await mktree(o.staging, ['100644 blob ' + id + '\tm', ...[...new Set(packs.map(p => p.blob))].map(b => '100644 blob ' + b + '\t' + b)])
-  return text(o.staging, ['commit-tree', tree, '-m', 'state'], { env: NEUTRAL })
+  // A tree tip lets git exclude the old tree's unchanged blobs during push. Two
+  // unrelated parentless commits would resend the entire media archive every time.
+  return mktree(o.staging, ['100644 blob ' + id + '\tm', ...[...new Set(packs.map(p => p.blob))].map(b => '100644 blob ' + b + '\t' + b)])
 }
 
 // Fully decrypt and verify into a private directory before touching the installed state.

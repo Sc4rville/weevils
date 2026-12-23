@@ -10,7 +10,9 @@ import { git, mktree, NEUTRAL, open, openStaging, readKey, restoreVault, seal, t
 import { cloneProjects, readIndex, restoreSnapshot, snapshot, type Location } from './lead-snapshot.ts'
 import { GRACE_MS, LEASE_MS, MARGIN_MS } from './lead-lease.ts'
 
-const LEASE = 'refs/core/lease', STATE = 'refs/core/state'
+const LEASE = 'refs/core/lease', STATE = 'refs/core/state', UPLOAD = 'refs/core/upload'
+// Ciphertext is already compressed. Delta search across encrypted media only burns CPU.
+const push = ['-c', 'pack.window=0', '-c', 'pack.compression=0', 'push', '-q']
 const worker = fileURLToPath(import.meta.url)
 export type Ticket = { term: number; holder: string; state: string; tip: string; asked: number; lifetime?: number; repos?: Record<string, string> }
 const oid = (s: string) => /^[a-f0-9]{40}$/.test(s)
@@ -41,7 +43,21 @@ export class VaultWitness {
     if (withState && await text(staging, ['rev-parse', 'refs/read/state']) !== record.state) throw new Error('state_mismatch')
     return { ...record, tip, asked: 0 }
   }
-  async publish(old: Ticket | null, holder: string, state: string, take = false): Promise<Ticket> {
+  // Upload large changes outside the lease queue. Never read this scratch ref as
+  // state. Overlapping uploads can only make the final compare-and-swap fail.
+  async prepare(previous: string) {
+    const state = await snapshot(this.o, previous)
+    if (state === previous) return { state, uploaded: false }
+    const before = new Set((await readIndex(this.o, previous)).packs.map(p => p.blob))
+    const { packs } = await readIndex(this.o, state)
+    const bytes = packs.reduce((n, p) => before.has(p.blob) ? n : n + p.parts.reduce((sum, x) => sum + x.length, 0), 0)
+    const uploaded = bytes >= 1 << 20
+    if (uploaded) {
+      await git(this.o.staging, [...push, this.o.remote, '+' + state + ':' + UPLOAD], { env: this.env(), timeoutMs: 890_000 })
+    }
+    return { state, uploaded }
+  }
+  async publish(old: Ticket | null, holder: string, state: string, take = false, uploaded = false): Promise<Ticket> {
     const { remote, staging, key } = this.o
     if (!oid(state) || (old && !oid(old.tip))) throw new Error('invalid_tip')
     // Carry the encrypted project list with the lease. Followers can discover new
@@ -53,9 +69,10 @@ export class VaultWitness {
     const tip = await text(staging, ['commit-tree', tree, '-m', 'lease'], { env: NEUTRAL })
     const changed = old?.state !== state
     const asked = Date.now()
-    await git(staging, ['push', '-q', '--atomic', '--force-with-lease=' + LEASE + ':' + (old?.tip ?? ''),
+    await git(staging, [...push, '--atomic', '--force-with-lease=' + LEASE + ':' + (old?.tip ?? ''),
       ...(changed ? ['--force-with-lease=' + STATE + ':' + (old?.state ?? '')] : []),
-      remote, tip + ':' + LEASE, ...(changed ? [state + ':' + STATE] : [])],
+      ...(uploaded ? ['--force-with-lease=' + UPLOAD + ':' + state] : []),
+      remote, tip + ':' + LEASE, ...(changed ? [state + ':' + STATE] : []), ...(uploaded ? [':' + UPLOAD] : [])],
       { env: this.env(), timeoutMs: old ? LEASE_MS - MARGIN_MS : 900_000 })
     await git(staging, ['update-ref', 'refs/local/state', state])
     return { ...record, asked, tip }
@@ -133,11 +150,11 @@ export class VaultFleet {
     finally { this.syncing = false }
   }
   // Serialize only the short CAS. Packing is outside this queue so renewals continue.
-  renew(state?: string) {
+  renew(state?: string, uploaded = false) {
     const next = this.pending.then(async () => {
       const t = this.ticket
       if (!t || !this.valid()) throw new Error('lease_ended')
-      const r = await this.vault.publish(t, t.holder, state ?? t.state)
+      const r = await this.vault.publish(t, t.holder, state ?? t.state, false, uploaded)
       if (!this.valid()) throw new Error('lease_ended')
       this.accept(r)
     })
@@ -150,9 +167,9 @@ export class VaultFleet {
       this.queued = undefined
       if (!this.ticket || !this.valid()) throw new Error('lease_ended')
       const prev = this.ticket.state
-      const { stdout } = await promisify(execFile)(process.execPath, [worker, 'pack', prev], { timeout: 300_000 })
-      const state = stdout.trim()
-      if (state !== prev) await this.renew(state)
+      const { stdout } = await promisify(execFile)(process.execPath, [worker, 'pack', prev], { timeout: 900_000 })
+      const { state, uploaded } = JSON.parse(stdout)
+      if (state !== prev) await this.renew(state, uploaded)
       if (!this.valid()) throw new Error('lease_ended')
     })
     this.queued = next
@@ -165,7 +182,7 @@ async function main() {
   const [cmd, arg, me] = process.argv.slice(2)
   const o = location(), vault = new VaultWitness(o)
   if (cmd === 'seed') { await vault.seed(); return }
-  if (cmd === 'pack') { console.log(await snapshot(o, arg)); return }
+  if (cmd === 'pack') { console.log(JSON.stringify(await vault.prepare(arg))); return }
   if (cmd === 'take') { console.log(JSON.stringify(await vault.take(arg, me))); return }
   const syncProjects = (repos: Record<string, string>) => {
     const pending = cloneProjects(o.projects, repos)

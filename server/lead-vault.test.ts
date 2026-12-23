@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -7,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { GRACE_MS, LEASE_MS } from './lead-lease.ts'
 import { Observation, VaultWitness, type Ticket } from './lead-vault.ts'
 import { readIndex, snapshot } from './lead-snapshot.ts'
-import { keyFromCode, newKey, recoveryCode, text } from './weevbook/vault.ts'
+import { git, keyFromCode, newKey, recoveryCode, text } from './weevbook/vault.ts'
 
 let root: string, remote: string, key: Buffer
 beforeEach(() => {
@@ -123,4 +124,27 @@ it('discovers new GitHub projects from an encrypted lease without fetching state
   expect((await b.read()).repos).toEqual({ garden: 'example/my-garden' })
   expect(await text(b.o.staging, ['show-ref'])).not.toContain(state)
   expect(await text(remote, ['cat-file', 'blob', 'refs/core/lease:l'])).not.toContain('garden')
+}, 30000)
+
+it('uploads large changes without moving the lease and sends only the delta on the next save', async () => {
+  const a = member('a'), b = member('b')
+  const s = await a.seed()
+  const file = path.join(a.o.data, 'reports', 'sample.bin')
+  fs.mkdirSync(path.dirname(file))
+  const sample = randomBytes(2 << 20)
+  fs.writeFileSync(file, sample)
+  const staged = await a.prepare(s.state)
+  expect(staged.uploaded).toBe(true)
+  expect((await b.read(true)).state).toBe(s.state)
+  const renewed = await a.publish(s, 'a', s.state, true)
+  const saved = await a.publish(renewed, 'a', staged.state, false, true)
+  expect((await git(remote, ['show-ref', '--verify', 'refs/core/upload'], { allowFail: true })).code).not.toBe(0)
+  put(a.o.config, 'memory.json', '[]')
+  const next = await a.prepare(saved.state)
+  expect(next.uploaded).toBe(false)
+  const delta = await git(a.o.staging, ['pack-objects', '--revs', '--stdout'], { input: next.state + '\n^' + saved.state + '\n' })
+  expect(delta.out.length).toBeLessThan(32 << 10)
+  const tip = await a.publish(saved, 'a', next.state)
+  await b.take(tip.tip, 'b')
+  expect(fs.readFileSync(path.join(b.o.data, 'reports/sample.bin')).equals(sample)).toBe(true)
 }, 30000)

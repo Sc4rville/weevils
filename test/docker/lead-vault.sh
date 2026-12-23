@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The relay and bare Git remote live outside both app containers, on an isolated network.
 # No live tokens, addresses, vault, agents or DNS. Kill the entire original host.
+# WEEVILS_COPY_LARGE=1 adds a 384 MiB archive, a 16 MiB upload and loss of the Git witness.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export WEEVILS_TEST_COPIES=$(mktemp -d)
@@ -73,6 +74,10 @@ printf '%s\n' WEEVILS_LINK_HANDLE=mobile "WEEVILS_LINK_TOKEN=$first_token" WEEVI
 printf 'phone-code-123' >"$a/.config/weevils/secret"
 openssl rand -base64 32 >"$a/.config/weevils/vault.key"
 cp "$a/.config/weevils/vault.key" "$b/.config/weevils/vault.key"
+if [ "${WEEVILS_COPY_LARGE:-0}" = 1 ]; then
+  mkdir -p "$a/.local/share/weevils/reports"
+  dd if=/dev/urandom bs=1048576 count=384 > "$a/.local/share/weevils/reports/large.bin" 2>/dev/null
+fi
 docker exec "weevils-copy-$hub" node server/lead-vault.ts seed
 docker exec "weevils-copy-$hub" node --input-type=module -e '
 import {recoveryCode} from "./server/weevbook/vault.ts"
@@ -81,7 +86,7 @@ console.log(recoveryCode(location().key))' >"$WEEVILS_TEST_COPIES/recovery"
 touch "$a/ready"
 phone() { docker exec "$edge" curl -fsS -m 60 --resolve app.example.test:443:127.0.0.1 --cacert /tmp/cert -H 'origin: https://app.example.test' -H 'content-type: application/json' -b /tmp/jar "https://app.example.test/api/$@"; }
 wait_for() {
-  for i in $(seq 1 100); do if "$@" >/dev/null 2>&1; then return; fi; sleep 1; done
+  for i in $(seq 1 240); do if "$@" >/dev/null 2>&1; then return; fi; sleep 1; done
   echo "timeout: $1"; return 1
 }
 wait_for phone lead/door
@@ -116,6 +121,9 @@ check_app() {
 }
 check_app
 for dir in boss pages automation-configs foryou-posters; do mkdir -p "$data/$dir"; echo "example-$dir" >"$data/$dir/proof"; done
+if [ "${WEEVILS_COPY_LARGE:-0}" = 1 ]; then
+  dd if=/dev/urandom bs=1048576 count=16 > "$data/reports/later.bin" 2>/dev/null
+fi
 phone memory -d '{"text":"Project colour is violet"}' | jq -e '.item.text=="Project colour is violet"'
 start=$SECONDS
 docker kill "weevils-copy-$hub" >/dev/null
@@ -148,3 +156,14 @@ phone memory | jq -e '(.items | any(.text=="Project colour is violet")) and (.it
 check_app
 for dir in boss pages automation-configs foryou-posters; do cmp "$data/$dir/proof" "$c/.local/share/weevils/$dir/proof"; done
 echo 'PASS both machines gone, fresh recovery from words and Git only'
+
+if [ "${WEEVILS_COPY_LARGE:-0}" = 1 ]; then
+  for f in large.bin later.bin; do cmp "$data/reports/$f" "$c/.local/share/weevils/reports/$f"; done
+  echo 'PASS 400 MiB recovered byte for byte'
+  # The proxy and relay stay up, only the Git remote ceases answering.
+  docker exec "$edge" mv /tmp/store.git /tmp/offline.git
+  if phone memory -d '{"text":"This must never be acknowledged"}'; then exit 1; fi
+  sleep 34
+  if phone lead/door; then exit 1; fi
+  echo 'PASS no witness, refused the write and stopped leading'
+fi

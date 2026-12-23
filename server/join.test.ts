@@ -27,6 +27,17 @@ function setup(remotes = '', ids: string[] = ['box'], now = { t: 1_000_000 }, bu
 }
 
 describe('a one-time code', () => {
+  it('revokes an unused invitation without disturbing a spent reservation', () => {
+    const { join } = setup()
+    const first = join.create('user@weevils.example.com')
+    const second = join.create('user@weevils.example.com')
+    join.revoke(first)
+    expect(join.open(first)).toBeNull()
+    expect(join.use(second, 'laptop', KEY).ok).toBe(true)
+    join.revoke(second)
+    expect(join.failed(second, 'laptop')).toBe(true)
+  })
+
   it('works once, and only its hash is kept', () => {
     const { dir, join, keys } = setup()
     const code = join.create('user@weevils.example.com')

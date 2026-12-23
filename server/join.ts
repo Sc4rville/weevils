@@ -222,6 +222,14 @@ export class Join {
     return this.read().find((c) => !c.used && c.hash === h) ?? null
   }
 
+  /** Cancel a still-unused pairing line. Never remove a port reservation during an install. */
+  revoke(code: string) {
+    const hash = sha(code)
+    const codes = this.read()
+    const kept = codes.filter(c => c.used || c.hash !== hash)
+    if (kept.length !== codes.length) this.write(kept)
+  }
+
   /** That computer's installer stopped: the spent code (still kept an hour) and its machine id vouch for it, once. */
   failed(code: string, id: string): boolean {
     if (!CODE_RE.test(code)) return false

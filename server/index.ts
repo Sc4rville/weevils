@@ -1639,6 +1639,19 @@ const routes: [string, RegExp, Handler][] = [
     json(res, 200, { ok: true })
   }],
   ['POST', /^\/api\/devil$/, async (req, res) => json(res, 200, await w.devil(String((await readBody(req)).text ?? '')))],
+  // Never through the outbox or a local agent. Challenges belong to this signed-in browser.
+  ['GET', /^\/api\/connections$/, async (req, res) => {
+    if (!hasRealDevice(req)) return json(res, 403, { error: tr(M).signInRequired })
+    res.setHeader('Cache-Control', 'no-store')
+    json(res, 200, await setup.connections.list(cookieToken(req)!))
+  }],
+  ['POST', /^\/api\/connections$/, async (req, res) => {
+    if (!hasRealDevice(req) || !req.headers['content-type']?.startsWith('application/json')) return json(res, 403, { error: tr(M).signInRequired })
+    res.setHeader('Cache-Control', 'no-store')
+    const result = await setup.connections.act(cookieToken(req)!, await readBody(req, 16 << 10))
+    if (!result) return json(res, 400, { error: tr(S).badBrick })
+    json(res, 200, result)
+  }],
   // ---- Accueil et branchements : weevboss guide dans son fil (server/setup.ts, src/ui/setup.tsx).
   ['GET', /^\/api\/setup$/, async (_req, res) => {
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
@@ -1649,7 +1662,8 @@ const routes: [string, RegExp, Handler][] = [
     res.end(installPlan(await setup.detect(true)) + '\n')
   }],
   ['POST', /^\/api\/setup\/welcome$/, async (req, res) => {
-    const mid = await setup.welcome(asDevice((await readBody(req)).device))
+    const b = await readBody(req)
+    const mid = await setup.welcome(asDevice(b.device), b.fromConnections === true)
     json(res, 200, { ok: true, ...(mid ? { mid } : {}) })
   }],
   ['POST', /^\/api\/setup\/provider$/, async (req, res) => {

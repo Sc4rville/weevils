@@ -686,7 +686,7 @@ export interface Snapshot {
    *  serveur plus ancien enverrait leurs messages à weevboss, l'app n'y propose alors pas l'interrupteur). */
   devil: { enabled: boolean; working: boolean; talks?: true }
   /** Ce qui est branché (server/setup.ts) : les bulles renvoient vers weevboss quand un réglage manque. */
-  setup?: { provider?: Tool; ready?: boolean; codex?: boolean; providers?: { claude: boolean; codex: boolean }; claude: boolean; voice: boolean; dictation: boolean; github: boolean; welcomed: boolean; /** The onboarding's sync is on its way (its line shows under weevboss's words). */ syncing?: boolean }
+  setup?: { connections?: boolean; provider?: Tool; ready?: boolean; codex?: boolean; providers?: { claude: boolean; codex: boolean }; claude: boolean; voice: boolean; dictation: boolean; github: boolean; welcomed: boolean; /** The onboarding's sync is on its way (its line shows under weevboss's words). */ syncing?: boolean }
   /** The AI engines the person connected (tapped to connect, and still signed in): the app shows which one works
    *  where, and offers weevboss the other one, only among these (server/engines-view.ts). Empty before any tap. */
   engines?: Tool[]

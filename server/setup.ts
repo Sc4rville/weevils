@@ -23,7 +23,9 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import type { Message, Tool, Win } from '../shared/api.ts'
-import { preferredTool, providerStatus, providerReady, codexLogged, codexRefused } from './provider.ts'
+import { Connections } from './connections.ts'
+import { deviceLogin } from './device-login.ts'
+import { preferredTool, refreshCodexStatus, providerStatus, providerReady, codexLogged, codexRefused } from './provider.ts'
 import type { MachineFacts } from '../shared/infra.ts'
 import { CONTEXT_BLOCK, FIELDS, isSecretName, type Brick, type Device, type KeyAsk } from '../shared/setup.ts'
 import { keySource } from '../shared/key-sources.ts'
@@ -839,7 +841,7 @@ export class Setup {
   /** What the app shows of each engine: signed in, connected by the person (server/ai-consent.ts) and, in an onboarding
    *  that asks, proven by a first answer; never a sign-in found. */
   flags() {
-    return { provider: preferredTool(), ready: providerReady(), providers: this.providers(), codex: codexLogged() && aiAllowed('codex') && (!this.p.onboard?.consent || !!this.p.codexProven), claude: claudeLogged() && aiAllowed('claude') && (!this.p.onboard?.consent || !!this.p.claudeLogged), voice: !!(cartesia() || edgeTts()), dictation: !!openaiKey(), github: ghCache?.v.logged ?? true, welcomed: !!this.p.welcomed, syncing: !!this.p.marks['sync:start'] && !this.p.marks['vault:summary'] }
+    return { connections: true, provider: preferredTool(), ready: providerReady(), providers: this.providers(), codex: codexLogged() && aiAllowed('codex') && (!this.p.onboard?.consent || !!this.p.codexProven), claude: claudeLogged() && aiAllowed('claude') && (!this.p.onboard?.consent || !!this.p.claudeLogged), voice: !!(cartesia() || edgeTts()), dictation: !!openaiKey(), github: ghCache?.v.logged ?? true, welcomed: !!this.p.welcomed, syncing: !!this.p.marks['sync:start'] && !this.p.marks['vault:summary'] }
   }
 
   /**
@@ -1015,13 +1017,13 @@ export class Setup {
    * other machines, subscriptions signed in). That is all of onboarding: a conversation. When no subscription is signed
    * in yet, the hello carries Claude's sign-in link (or Codex's code follows), and the code is pasted in the chat
    * (offline()). An installation that already talked to weevboss is not welcomed. */
-  async welcome(device: Device): Promise<string | undefined> {
+  async welcome(device: Device, fromConnections = false): Promise<string | undefined> {
     if (this.p.welcomed) return
     this.labStep({ kind: 'welcome', device })
     this.p.welcomed = true
     this.welcoming = true
     try {
-      return await this.hello(device)
+      return await this.hello(device, fromConnections)
     } finally {
       this.welcoming = false
     }
@@ -1031,7 +1033,7 @@ export class Setup {
    *  says « connected » before the hello itself. */
   private welcoming = false
 
-  private async hello(device: Device): Promise<string | undefined> {
+  private async hello(device: Device, fromConnections = false): Promise<string | undefined> {
     this.p.device = device
     const s = await this.detect(true)
     // Nothing runs on an AI account before the person connects it on purpose (server/ai-consent.ts): no first turn of
@@ -1040,7 +1042,8 @@ export class Setup {
     // like « I already hacked all your AIs »). Root cause: the 2026-12-04 fix made the hello itself run a first turn of
     // Claude on the sign-in it found, then announce it; the friend never chose anything. Now the hello asks, plainly:
     // « Connect Claude » or « Connect Codex »; the tap is the consent (connect()), the proof comes after it.
-    this.p.claudeLogged = false
+    // Connections can finish before the first hello. Keep that explicit, verified choice.
+    this.p.claudeLogged = !!this.p.marks['connections:claude'] && this.may('claude') && claudeLogged()
     this.p.githubLogged = s.github.logged
     let mid: string | undefined
     if (!this.deps.hasHistory()) {
@@ -1060,7 +1063,9 @@ export class Setup {
         consent: true,
       }
       this.p.onboard = plan
-      const [first, ...rest] = greeting(this.providers(), this.may(preferredTool()) && providerReady())
+      // A person who just skipped the connections screen should not be asked twice.
+      if (fromConnections && !providerReady()) this.p.marks['skip:claude'] = Date.now()
+      const [first, ...rest] = greeting(this.providers(), fromConnections || (this.may(preferredTool()) && providerReady()))
       mid = this.say(first)
       for (const line of rest) this.say(line)
       this.p.firstRun = { at: Date.now(), turns: 0 }
@@ -1223,18 +1228,74 @@ export class Setup {
     await this.askClaude(s, again)
   }
 
-  /** The one line that plugs a computer in, with a new one-time code; null when other computers cannot reach this one
-   *  over SSH. The same computer pasting it again keeps its name (server/join.ts): it is also how one that lost its
-   *  link comes back (Your factory, a machine that does not answer: « Copy the line »). */
-  private async joinCommand(s: SetupState, extra = ''): Promise<{ npx: string | null; curl: string } | null> {
-    if (this.deps.join?.fleet && /^https:\/\//.test(s.url)) {
-      return pasteLines('join', s.url, this.deps.join.create('member@' + new URL(s.url).hostname), extra)
-    }
-    const host = this.deps.join ? joinHost(s) : null
-    if (!host || !(await (this.deps.sshd ?? sshdUp)())) return null
-    const code = this.deps.join!.create(`${s.machine.user}@${host}`)
-    return pasteLines('join', s.url, code, extra)
+  /** One credential for both the app and legacy lines. A vault member reaches the
+   * fleet through the relay. The original tunnel still needs a reachable SSH host. */
+  private async invite(s: SetupState) {
+    const join = this.deps.join
+    if (!join || !/^https:\/\/[a-zA-Z0-9.-]+(:\d+)?\/?$/.test(s.url)) return 'address' as const
+    const host = join.fleet ? new URL(s.url).hostname : joinHost(s)
+    if (!host) return 'address' as const
+    if (!join.fleet && !(await (this.deps.sshd ?? sshdUp)())) return 'ssh' as const
+    const code = join.create(`${join.fleet ? 'member' : s.machine.user}@${host}`)
+    return { code, open: () => !!join.open(code), revoke: () => join.revoke(code) }
   }
+
+  private async joinCommand(s: SetupState, extra = '') {
+    const pair = await this.invite(s)
+    return typeof pair === 'string' ? null : pasteLines('join', s.url, pair.code, extra)
+  }
+
+  // The app signs in without a thread, a test prompt, or an agent handoff. Consent takes
+  // effect only after a successful check. Adding another account leaves the preferred one alone.
+  readonly connections = new Connections({
+    pair: async () => {
+      const s = await this.detect()
+      const pair = await this.invite(s)
+      if (typeof pair === 'string') return pair
+      return { ...pair, line: pasteLines('join', s.url, pair.code).curl }
+    },
+    installed: tool => !!which(tool === 'github' ? 'gh' : tool),
+    install: async tool => (await this.install(tool === 'github' ? 'gh' : tool, await this.detect())).ok,
+    allowed: tool => tool === 'github' ? !!this.p.githubLogged : this.may(tool),
+    check: async tool => {
+      if (tool === 'github') return (await github(true)).logged
+      if (tool === 'codex') return await refreshCodexStatus() && codexLogged()
+      await refreshClaudeStatus(true)
+      return providerStatus(tool).logged
+    },
+    accept: tool => {
+      if (tool === 'github') {
+        this.p.githubLogged = true
+        const gh = which('gh')
+        if (gh) void run(gh, ['auth', 'setup-git'], 6000)
+        if (!process.env.WEEVILS_GH_OWNER && ghCache?.v.login) writeConfig({ WEEVILS_GH_OWNER: ghCache.v.login })
+      } else {
+        const first = !providerReady()
+        if (first) writeConfig({ WEEVILS_PROVIDER: tool })
+        if (tool === 'claude') this.p.claudeLogged = true
+        else { this.p.codexProven = true; this.p.codexWaiting = false }
+        allowAi(tool)
+      }
+      this.p.marks['connections:' + tool] = Date.now()
+      this.cache = null
+      this.save()
+      this.deps.bump()
+    },
+    device: (tool, signal, show) => deviceLogin(tool, which(tool === 'github' ? 'gh' : tool)!, shellEnv(), signal, show),
+    claude: {
+      start: () => this.startClaudeLogin(),
+      submit: async code => (await claudeLogin.submit(this.loginDeps(), code)).ok,
+      cancel: () => claudeLogin.cancel(this.loginDeps()),
+    },
+    key: configValue,
+    find: name => findKey(name, HOME)?.value ?? '',
+    probe: (name, value) => (this.deps.checkKey ?? checkKey)(name, value),
+    save: (name, value) => {
+      writeConfig({ [name]: value })
+      this.cache = null
+      this.deps.bump()
+    },
+  })
 
   /** A fresh line for a machine of yours that does not answer any more (Your factory). It ran weevils, so it has
    *  Node.js (install.sh puts Node 22 there): the npx line, once the package is published. */

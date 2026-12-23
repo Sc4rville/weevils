@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-90 · 2026-12-23 · A vault fleet elects through the existing GitHub vault and only the leader connects to the phone relays
+- **Why:** One remaining computer needs both an independent witness and a recoverable core. A majority of offline peers cannot grant that lease. This choice requires GitHub and the external phone route to stay available.
+- **From:** the single-machine recovery request of 23 December, implemented by Codex · [T-11](core-everywhere.md)
+- **Status:** opt-in, pending operational rehearsal
+
 ## D-89 · 2026-12-23 · Pins are the person's own: nothing pins a repo by itself. The side bar (next and classic) shows a pinned project always; an unpinned one only while one of its conversations works and 15 minutes after,
 - **Why:** The auto-pin rule pinned every repo met in use, so projects the person never pinned showed as pinned (reported 23 Dec)
 - **From:** claude (session 3c5be794)
@@ -386,7 +391,7 @@
 - **Why:** a throttled VPS froze the whole app while the PC, with no core of its own, could only show read-only; a witness on the hub's sshd decides between two machines that cannot tell a dead peer from a dead link, without a third-party service, and GitHub keeps the repos and the history so only the core's small state is mirrored
 - **Instead of:** GitHub refs as the witness (a push every 10 s), or majority votes (impossible with two machines)
 - **From:** claude (session 6ba59c11)
-- **Status:** active
+- **Status:** active for SSH fleets, superseded by D-90 for vault fleets
 
 ## D-20 · 2026-12-08 · The own column's files are the install's config folder (~/.config/weevils) plus the person's layer (custom/), served by an allow-list: layer, memory, photo and guard list open; settings files names on
 - **Why:** That folder holds keys, so the machine's explorer refuses it entirely; an allow-list keeps any future file secret by default

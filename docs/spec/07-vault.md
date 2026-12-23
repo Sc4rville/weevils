@@ -554,3 +554,9 @@ after a delay the person sets.
   step 3.
 - [`server/join.ts`](../../server/join.ts): the one-line join, which carries the vault key and the deploy key.
 - [`server/conversations.ts`](../../server/conversations.ts): the import of Claude.ai and ChatGPT exports.
+
+## Optional core recovery · 23 December 2026
+
+[Vault election](../project/core-everywhere.md) uses two more references in the same private repository. Each tip is a neutral parentless commit. The encrypted lease in `refs/core/lease:l` names the exact state commit, the holder, term and quiet interval. The state commit under `refs/core/state` holds an encrypted manifest `m` and authenticated packs up to 8 MiB each, named by opaque blob ID. The manifest contains the private paths, digest, offsets and GitHub project inventory. Unchanged packs retain their ciphertext. An atomic push compares both old tips on a state change. Renewal compares the lease alone. A missing witness requires explicit seeding and never elects a new empty core.
+
+`server/lead-snapshot.ts` defines the content and settings allowlists. They cover the ledger and weevboss files, For you, memory, automation definitions, managed pages and media, app state and the shared phone identity. The latter includes browser tokens, notification keys and relay authentication inside the encrypted backup. Keep the recovery words offline. Local provider sign-ins, deploy keys, local service tokens, SSH keys and arbitrary environment variables stay local. Keep external page dependencies and project changes in their own GitHub repositories. The latest accepted snapshot is a recovery point, with no promise of historic versions. Journal refs and the existing per-thread leases remain independent.

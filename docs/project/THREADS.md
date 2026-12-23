@@ -56,10 +56,10 @@
 - **Requests:** r1112 r1113
 - **Updated:** 2026-12-13
 
-## T-11 · Core on every machine: turn it on, then witness move and lighter witness
+## T-11 · One machine left online can serve the entire app
 - **Waits on:** agent · since 2026-12-08
-- **Next:** built on next, off by default (WEEVILS_LEAD=1 on both machines after updating, hub restarted first); then moving the witness and re-joining spokes to a new hub (the VPS move), a lighter witness for a starved hub, three-machine relay
-- **Updated:** 2026-12-08
+- **Next:** Vault mode is off. Check the hosted Mac join, representative GitHub volume, two independent relay endpoints and a logged-in rehearsal before the operator follows [the staged plan](core-everywhere.md).
+- **Updated:** 2026-12-23
 
 ## T-12 · next has 13 red tests that block every automation landing
 - **Waits on:** agent · since 2026-12-13

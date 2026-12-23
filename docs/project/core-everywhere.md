@@ -1,5 +1,62 @@
 # The core on every machine, one leader
 
+## Vault election and recovery · 23 December 2026 · D-90
+
+This mode is opt-in. The original SSH design below remains available separately.
+
+**Gaps in the original design**
+
+- Losing the hub also lost the election witness and often the phone's route to the app.
+- A live mirror needed an existing follower. It missed memory in config and could miss the last writes. The conversation vault could not restore the core.
+- A secondary install could skip both app builds, GitHub CLI and Codex. A relay address did not provide an SSH server.
+
+**How it works**
+
+GitHub holds the lease and a complete encrypted snapshot in the existing vault, as described in [07-vault](../spec/07-vault.md). One signed-in machine can run alone. Every machine needs vault access. Loss of GitHub stops leadership.
+
+An empty holder exists only after an explicit first seed. Otherwise the candidate must observe the same lease commit for at least 40 seconds by its own monotonic clock. It restarts, checks the expected commit, authenticates the state, installs it before opening the stores, then claims by comparing the old tip. Only a successful claimant starts leader work. Restarts begin as followers. At the defaults, the leader renews every 10 seconds and steps down after 25 seconds without success. A stale writer cannot publish even under a reused machine name. Keep the timing defaults consistent everywhere.
+
+The leader alone opens outgoing connections to the configured relay or pair of relays. Each independent endpoint uses a different token for the same handle. A managed HTTPS proxy checks GET `/api/lead/door` for 200, forwards the phone Host as the handle on each upstream, and supports WebSocket upgrades and streaming. It must never replay a write. Use an external service for the hostname and keep the relay control endpoints independent of the app machines. The app keeps its existing public URL. No address update happens during a takeover.
+
+The successful JSON mutation responses sent through the main server helper wait for an encrypted checkpoint. A failed checkpoint gives 503, and a local effect may already have occurred. Other writes, including background jobs, are sampled every 30 seconds. This is file recovery, with a SQLite backup including committed WAL data. A process, uncommitted edits, an external side effect, or a job in progress cannot be recovered exactly by this protocol. Agent sign-ins and local API keys stay on each machine.
+
+### First activation by the operator
+
+1. Keep the original service running until every host has the same reviewed build, both app bundles, Node, git, gh, tmux, Claude Code and Codex. Check local sign-ins and verify vault access separately on each. Push project branches and journals first. Check free disk for staging, unpacking and the displaced previous state. Keep a separate recovery copy. Test the Git transport, push sizes and timings on representative data before switching.
+2. Reserve the same handle at both independent relays. Store the handles and tokens privately through the service config helper on the original machine. Set `WEEVILS_LINK_HANDLE`, `WEEVILS_LINK_RELAY`, `WEEVILS_LINK_TOKEN`, `WEEVILS_LINK_RELAY_ALT`, `WEEVILS_LINK_TOKEN_ALT` and preserve `WEEVILS_PUBLIC_URL`. Prepare a single automated hostname cutover with a rollback. Do not send tokens through chat, logs or shell history.
+3. Quiesce work, stop the original service and keep the other services from writing. Run the following in the reviewed checkout. Export the configured project root to the worker if customized. Seed only once from the authoritative machine, never after loss of a leader.
+
+```sh
+export WEEVILS_PROJECTS="$(server/weevils-service config get WEEVILS_PROJECTS)"
+node server/lead-vault.ts seed
+node server/lead-vault.ts verify
+```
+
+4. Verify on every other member with the same project setting. Run `node server/lead-vault.ts join <local-machine-name>` on each other stopped member. Resolve pending projects (exit 3) with local GitHub sign-in and `node server/lead-vault.ts projects`. Check for divergent journals. Do not continue on a failed check.
+5. On the original first, then on one follower at a time, apply the following. Preserve the existing identity and optional SSH tunnel. The installer rebuilds and starts the service. Check the original has won before proceeding. Check the public route through each relay before moving the hostname.
+
+```sh
+server/weevils-service config set WEEVILS_LEAD_VAULT 1
+server/weevils-service config set WEEVILS_WEEVBOOK_HUB 0
+server/weevils-service config set WEEVILS_LEAD 1
+WEEVILS_JOIN=1 ./install.sh --agent --no-update --dir "$PWD"
+curl -fsS -H @"$HOME/.local/share/weevils/local-token" "http://127.0.0.1:$(server/weevils-service config get WEEVILS_PORT)/api/lead/status"
+```
+
+6. Keep writes paused through the cutover check. Expect exactly one leader. Check a logged-in phone, a request, a page, memory and a harmless scheduled run on each machine alone. If a check fails, stop all candidates before reverting. Preserve the newest accepted state, reconcile any later work, restore saved settings and the previous route, then start the original alone before rejoining secondaries. Never reseed over an existing vault.
+
+### Adding or replacing a machine
+
+A vault leader can issue the one-time join line without an SSH listener. It adds a per-machine deploy key. The installer brings the tools and both apps, restores journals, clones missing GitHub projects into the first project root and starts a follower. Existing folders are preserved. Private projects need GitHub sign-in on that machine and are retried. Linux needs a supported package manager. On Intel Macs without the required tools, Homebrew must already be available. Existing SSH tunnels still provide remote compute where configured.
+
+After loss of all members, install the same release with the full tools, stop the service, sign in to GitHub and feed the recovery words privately to `weevils weevbook vault restore --core --code-stdin`. It locates the existing vault, verifies all packs and restores the journals and missing projects. Use step 5 with a unique machine name and the same public origin. The first election restores the core, including phone sessions and the relay credentials. No seed or former machine is involved.
+
+### Rehearsal
+
+Run `test/docker/join-vault.sh` and `test/docker/lead-vault.sh`. The latter uses a private network, a bare Git remote, two relay processes, an HTTPS test proxy and disposable app homes. It kills a relay and then the original host immediately after a memory write. It tests takeover, the same cookie, new writes, returning-host fencing and recovery from words after both hosts disappear. The data is synthetic. The test does not measure GitHub throughput or run paid agents. The mac-install workflow runs the join fixture on hosted Macs.
+
+## Original SSH design
+
 _Design, 2026-12-08. Code: `server/lead*.ts`, `server/weevils-service` (`lease`, the tunnel's forward), `server/join.ts`
 (the key's second permitopen). Tests: `server/lead*.test.ts`, `server/join.test.ts`, `test/docker/lead-two-machines.sh`.
 On with `WEEVILS_LEAD=1` in the config of every machine of the fleet; off, weevilsd is exactly what it was._

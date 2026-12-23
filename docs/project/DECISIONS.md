@@ -2,6 +2,10 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-93 · 2026-12-23 · Count GitHub projects by origin when joining
+- Secondary machines need one checkout per origin. Reuse an existing checkout even under another name and prefer the repository name for a new one. Git fetches historical file contents on demand. Leave other folders and branches alone.
+- Active in vault mode for T-11. A machine can have more worktrees than its free disk can hold as independent clones.
+
 ## D-92 · 2026-12-23 · First launch and Settings share Connections, usable without any AI
 - A newcomer must be able to add a machine or sign in before any agent can help. The server runs the installer, login and read-only checks directly. D-12 still requires an explicit choice of engine.
 - Requested for the first-run experience on 23 December. See [onboarding](../onboarding.md).

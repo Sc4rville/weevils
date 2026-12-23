@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { DatabaseSync } from 'node:sqlite'
 import { GRACE_MS, LEASE_MS } from './lead-lease.ts'
 import { Observation, VaultWitness, type Ticket } from './lead-vault.ts'
-import { readIndex, snapshot } from './lead-snapshot.ts'
+import { cloneProjects, projectCopies, readIndex, snapshot } from './lead-snapshot.ts'
 import { git, keyFromCode, newKey, recoveryCode, text } from './weevbook/vault.ts'
 
 let root: string, remote: string, key: Buffer
@@ -125,6 +125,19 @@ it('discovers new GitHub projects from an encrypted lease without fetching state
   expect(await text(b.o.staging, ['show-ref'])).not.toContain(state)
   expect(await text(remote, ['cat-file', 'blob', 'refs/core/lease:l'])).not.toContain('garden')
 }, 30000)
+
+it('clones each origin once, keeps a local rename and never claims an unrelated checkout', () => {
+  const repos = { 'garden-work': 'Test/Garden', garden: 'test/garden', site: 'test/site' }
+  expect(projectCopies(repos)).toEqual([['garden', 'test/garden'], ['site', 'test/site']])
+  const projects = member('standby').o.projects
+  for (const [dir, remote] of [['flowers', 'test/Garden'], ['site', 'test/other']]) {
+    const folder = path.join(projects, dir)
+    execFileSync('git', ['init', '-q', folder])
+    execFileSync('git', ['-C', folder, 'remote', 'add', 'origin', 'https://github.com/' + remote + '.git'])
+  }
+  expect(cloneProjects(projects, repos)).toEqual(['site'])
+  expect(fs.readdirSync(projects).sort()).toEqual(['flowers', 'site'])
+})
 
 it('uploads large changes without moving the lease and sends only the delta on the next save', async () => {
   const a = member('a'), b = member('b')

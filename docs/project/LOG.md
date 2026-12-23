@@ -4,6 +4,8 @@
 
 ## 2026-12
 
+- 2026-12-23 · A standby clones each GitHub project once, even when the leader has several worktrees. It reuses existing local clones. T-11, D-93.
+
 - 2026-12-23 · First launch and Settings share a model-free Connections screen. One-time machine pairing, account sign-in and verified keys work before chat (D-92, T-3, 743f9ba9).
 - 2026-12-23 · The mic in every composer offers edit, direct send and discard with a timer and the live recording level. Tested with simulated speech at phone and desktop sizes (D-91, 0c4540fb).
 - 2026-12-23 · next: the side talk rail sits 16 px under weevboss's slim top band again (it had come up against it since bc656162) · 687b290

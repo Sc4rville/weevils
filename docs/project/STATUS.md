@@ -28,7 +28,7 @@ _Updated 2026-12-23 by Codex · Connections (743f9ba9)_
 ## In progress
 
 - Adaptive reasoning and shared private context for weevboss (D-81): repository checks, coordinated installation and natural after-deployment timing remain in T-7.
-- One remaining machine (T-11, D-90) recovered the encrypted core and phone login in Docker. Vault election remains off pending the [switch-on checks](core-everywhere.md).
+- One remaining machine (T-11, D-90) recovered the encrypted core and phone login in Docker. Standbys reuse local checkouts by origin (D-93). Vault election remains opt-in pending the [switch-on checks](core-everywhere.md).
 - Talks in the card, landed 14 Dec: a real iPhone, Codex as the engine and what the scout raises are open (T-1, T-14).
 - Calmer screens: connection blips that vanish once settled, no odd displays when a bug happens (T-4).
 - The public repo's presentation: the new front page landed, being polished (T-5).

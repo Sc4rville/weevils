@@ -56,18 +56,31 @@ function inventory(root: string) {
   return repos
 }
 
+// A developer may have dozens of branches checked out. A standby needs one clone per
+// GitHub repository. Keep the usual folder name when it exists and honour local names.
+export function projectCopies(repos: Record<string, string>, present: Record<string, string> = {}) {
+  const have = new Set(Object.values(present).map(repo => repo.toLowerCase()))
+  const unique = new Map<string, [string, string]>()
+  for (const [dir, repo] of Object.entries(repos)) {
+    if (!validName(dir) || !repoName(repo)) throw new Error('invalid_project')
+    const key = repo.toLowerCase()
+    if (have.has(key)) continue
+    if (!unique.has(key) || dir.toLowerCase() === key.split('/')[1]) unique.set(key, [dir, repo])
+  }
+  return [...unique.values()]
+}
+
 export function cloneProjects(root: string, repos: Record<string, string>) {
   fs.mkdirSync(root, { recursive: true })
   const pending: string[] = []
-  for (const [dir, repo] of Object.entries(repos)) {
-    if (!validName(dir) || !repoName(repo)) throw new Error('invalid_project')
+  for (const [dir, repo] of projectCopies(repos, inventory(root))) {
     const dest = path.join(root, dir)
     if (fs.existsSync(dest)) {
-      if (!fs.existsSync(path.join(dest, '.git'))) pending.push(dir)
+      pending.push(dir)
       continue
     }
     try {
-      execFileSync('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'clone', '-q', '--', 'https://github.com/' + repo + '.git', dest],
+      execFileSync('git', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'clone', '-q', '--filter=blob:none', '--', 'https://github.com/' + repo + '.git', dest],
         { env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' }, timeout: 300_000, stdio: 'ignore' })
     } catch { pending.push(dir) }
   }

@@ -17,6 +17,8 @@ function Step({ id, name, step, submit }: { id: string; name: string; step: Conn
   const t = useT(M)
   const [copied, setCopied] = useState<boolean>()
   const field = useRef<HTMLInputElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => { panel.current?.scrollIntoView?.({ block: 'nearest' }) }, [step.kind])
   if (step.kind === 'installing' || step.kind === 'checking') return null
   const paste = async () => {
     try {
@@ -24,7 +26,7 @@ function Step({ id, name, step, submit }: { id: string; name: string; step: Conn
       if (field.current) field.current.value = value.trim()
     } catch { field.current?.focus() }
   }
-  return <div className="in away connection-step">
+  return <div ref={panel} className="in away connection-step">
     {step.kind === 'pair' && <>
       <p>{t.pair}</p>
       <button className="away-copy living lk-do" onClick={async () => setCopied(await copyText(step.line))}>{copied ? t.copied : t.copy}</button>

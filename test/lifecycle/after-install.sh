@@ -179,8 +179,21 @@ account() {
     "$(source_desc)" "${newer:-none}" "$(tr '\n' ' ' <"$LC_TMP/$l.said" | cut -c1-200)" "$(cat "$LC_TMP/$l.state")" \
     "$(tr '\n' ' ' <"$LC_TMP/$l.foryou" | cut -c1-160)"
 }
+# A commit build can be ahead of the published release. Require independent evidence
+# of the downgrade: both snapshot identities, both dates, refusal and an unchanged build.
+older_release() {
+  local l=$1 offered installed base candidate
+  offered=$(cat "$LC_TMP/$l.newer")
+  installed=$(cat "$LC_TMP/$l.from")
+  [ -n "$offered" ] && [ -n "$installed" ] && [ "$(cat "$LC_TMP/$l.to")" = "$installed" ] || return 1
+  grep -q ' is older than .*: not installed' "$LC_TMP/$l.said" || return 1
+  [ "$(g log -1 --format=%s FETCH_HEAD 2>/dev/null)" = "weevils ${offered:0:7}" ] || return 1
+  candidate=$(g log -1 --format=%ct FETCH_HEAD 2>/dev/null)
+  base=$(g log -1 --format=%ct --grep="^weevils $installed\$" HEAD 2>/dev/null)
+  [ -n "$candidate" ] && [ -n "$base" ] && [ "$candidate" -lt "$base" ]
+}
 # Was a newer version out than the one installed before the run? (Nothing published: no.)
-newer_was_out() { local n f; n=$(cat "$LC_TMP/$1.newer"); f=$(cat "$LC_TMP/$1.from"); [ -n "$n" ] && [ -n "$f" ] && case $n in "$f"*) false ;; *) true ;; esac; }
+newer_was_out() { local n f; n=$(cat "$LC_TMP/$1.newer"); f=$(cat "$LC_TMP/$1.from"); [ -n "$n" ] && [ -n "$f" ] && ! older_release "$1" && case $n in "$f"*) false ;; *) true ;; esac; }
 # The verdict shared by the three update steps: what must hold whatever the case. Prints a reason when it does not.
 update_broken() {
   local l=$1 o
@@ -256,6 +269,7 @@ s_update_clean() {
   acc=$(account clean "$took")
   why=$(update_broken clean)
   if [ -n "$why" ]; then lc_fail "$why; $acc"
+  elif older_release clean; then lc_pass "older release refused, forward update not proved here. $acc"
   elif [ -s "$LC_TMP/clean.newer" ] && ! case $(cat "$LC_TMP/clean.newer") in "$(cat "$LC_TMP/clean.to")"*) true ;; *) false ;; esac; then lc_fail "not on the newest version after the update; $acc"
   elif [ ! -s "$LC_TMP/clean.newer" ] && [ "$o" != up-to-date ] && [ ! -s "$LC_TMP/clean.said" ]; then lc_fail "nothing newer and no word on why; $acc"
   elif [ ! -s "$LC_TMP/clean.newer" ]; then lc_pass "$(not_proved clean)$acc"

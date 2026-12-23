@@ -68,8 +68,8 @@
 
 ## T-13 · The living conversation: what is left
 - **Waits on:** owner · since 2026-12-14
-- **Next:** Landed 14 Dec (6baafb34, D-32), then the waiting message and « Send now » on 15 Dec (e5156445, D-40). Left: the owner's look on a real phone (60 fps, the flight, the resting caret, the mic level, the dashed waiting bubble and its sign under a finger were only seen in a headless browser); a real message waiting on the live server was not watched (real Claude Code and Codex were stopped with a queue
-- **Updated:** 2026-12-15
+- **Next:** The recording row (D-91) was checked at 320, 390 and 1440 px with simulated audio. Physical microphone and vibration remain unverified. Landed 14 Dec (6baafb34, D-32), then the waiting message and « Send now » on 15 Dec (e5156445, D-40). Left: the owner's look on a real phone (60 fps, the flight, the resting caret, the mic level, the dashed waiting bubble and its sign under a finger were only seen in a headless browser); a real message waiting on the live server was not watched (real Claude Code and Codex were stopped with a queue
+- **Updated:** 2026-12-23
 - **Requests:** r1215 r1216
 
 ## T-14 · Inline talks and made pictures: what is not proven yet

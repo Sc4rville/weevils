@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-23 · The mic in every composer offers edit, direct send and discard with a timer and the live recording level. Tested with simulated speech at phone and desktop sizes (D-91, 0c4540fb).
 - 2026-12-23 · next: the side talk rail sits 16 px under weevboss's slim top band again (it had come up against it since bc656162) · 687b290
 - 2026-12-23 · Optional vault election, encrypted core recovery, phone relay failover and a full one-line join tested in isolated Linux copies · T-11 · cf21006f, 9e63143d, 11f97cdb
 - 2026-12-23 · Side bar: auto-pinning removed and its pins cleared once; an unpinned project shows while it works and 15 minutes after, in next and classic · 6d96414

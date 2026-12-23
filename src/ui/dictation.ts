@@ -1,13 +1,12 @@
 // Dictation in a box to write in (src/ui/bits.tsx's Composer), one per page, owned by the page and not by the box: a
 // tap on the mic starts it, and it keeps recording while the person goes to another page of the app (the box it
-// started in unmounts, or shows another conversation) or to another window, until a mic is tapped again, in any box.
+// started in unmounts, or shows another conversation) or to another window, until stopped in any box.
 // The text lands in the box that stopped it (the one in front of the person), or in that box's kept draft when it is
 // gone by the time the words come back. Each second of audio is kept in the browser (src/voice-recordings.ts) as it is
 // recorded: a page that dies mid-recording (closed, crashed) leaves its audio there, and the next box with a mic that
-// shows transcribes it into the draft it belongs to. Nothing is sent by itself, except from a box that asks for it
-// (`voiceSends`: weevboss's own, since 2026-12-12): stopped there, the words are sent as soon as they are written, like
-// the ChatGPT and Claude apps; its cancel (cancelDictation) throws a recording away, or keeps the words in the box
-// unsent while they are being written. A recovered recording is never sent. While it records or transcribes,
+// shows transcribes it into the draft it belongs to. Only an explicit send includes the transcript and draft.
+// Cancel discards the recording, or cancels pending delivery while the words are being written.
+// A recovered recording is never sent. While it records or transcribes,
 // the app never reloads itself onto a new build (src/update-guard.ts reads `data-dictation` on the page). Before
 // 2026-11-27 the recorder lived in the box: a new build landed while someone dictated from another window, the page
 // reloaded when they came back, and the whole message was gone; a tap to another page lost it too.
@@ -15,9 +14,9 @@ import { useSyncExternalStore } from 'react'
 import { api } from '../api'
 import { getLang, tr } from '../i18n'
 import M from '../i18n/bits'
-import { allVoiceRecordings, recordedChunks, saveRecording, saveVoiceChunk, type VoiceRecording } from '../voice-recordings'
+import { allVoiceRecordings, discardRecording, recordedChunks, saveRecording, saveVoiceChunk, type VoiceRecording } from '../voice-recordings'
 
-export type DictationState = 'off' | 'on' | 'wait'
+export type DictationState = 'off' | 'starting' | 'on' | 'wait'
 
 const MIME = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg']
 /** A recording in this journal belongs to a box's draft (`dictation:weevils-draft:…`): the classic logo keeps its own scopes. */
@@ -51,12 +50,13 @@ export function mountBox(key: string, box: Box): () => void {
     else boxes.delete(key)
   }
 }
-const appended = (cur: string, heard: string) => (cur.trim() ? `${cur.replace(/\s+$/, '')} ${heard}` : heard)
+// Keep a deliberate line break or space at the end of the draft, adding a space only between words.
+export const appendTranscript = (draft: string, heard: string) => draft + (/\S$/.test(draft) ? ' ' : '') + heard
 /** A box showing this draft takes the words; none: they join the kept draft, read when the box shows again. */
 function deliver(key: string, heard: string, send = false) {
   const box = boxes.get(key)?.at(-1)
   if (box) return box.put(heard, send)
-  try { sessionStorage.setItem(key, appended(sessionStorage.getItem(key) ?? '', heard)) } catch { /* no storage: lost to the draft, kept in the journal */ }
+  try { sessionStorage.setItem(key, appendTranscript(sessionStorage.getItem(key) ?? '', heard)) } catch { /* no storage: lost to the draft, kept in the journal */ }
 }
 
 const blobToB64 = (b: Blob) =>
@@ -74,8 +74,10 @@ async function transcribe(item: VoiceRecording, parts: Blob[]): Promise<string> 
 }
 
 type Stop = { key: string; fail: (m: string) => void; send: boolean }
-type Run = { r: MediaRecorder; stop?: Stop; discard?: boolean }
+type Run = { r: MediaRecorder; startedAt: number; stop?: Stop; discard?: boolean }
+let opening: { ctx?: AudioContext } | null = null
 let current: Run | null = null
+export const elapsedSeconds = () => current ? Math.max(0, Math.floor((Date.now() - current.startedAt) / 1000)) : 0
 /** The recording whose words are being written, stopped from a box that sends them (its cancel keeps them unsent). */
 let finishing: Run | null = null
 const notify = () => { for (const l of listeners) l() }
@@ -145,11 +147,17 @@ function closeMeter(ctx: AudioContext | undefined) {
 /** Starts recording. Throws when the mic is refused or missing (the box says it). */
 export async function startDictation(key: string): Promise<void> {
   if (state !== 'off') return
-  set('on')
-  let stream: MediaStream | undefined
   const ctx = audioContext()
+  const request = { ctx }
+  opening = request
+  set('starting')
+  let stream: MediaStream | undefined
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    if (opening !== request) {
+      stream.getTracks().forEach((t) => t.stop())
+      return
+    }
     openMeter(ctx, stream)
     const type = MIME.find((t) => MediaRecorder.isTypeSupported(t))
     const r = new MediaRecorder(stream, type ? { mimeType: type } : undefined)
@@ -167,7 +175,7 @@ export async function startDictation(key: string): Promise<void> {
       const snapshot = item
       kept = kept.then(() => saveVoiceChunk(snapshot, n, ev.data)).catch(() => undefined)
     }
-    const me: NonNullable<typeof current> = { r }
+    const me: NonNullable<typeof current> = { r, startedAt: item.startedAt }
     current = me
     // Stopped by a tap, or on its own (the mic unplugged, the phone took it back): what was heard goes back all the same.
     r.onstop = async () => {
@@ -178,9 +186,10 @@ export async function startDictation(key: string): Promise<void> {
       const to = me.stop?.key ?? key
       item = { ...item, scope: SCOPE + to, stoppedAt: Date.now() }
       if (me.discard) {
-        // Cancelled: never written, never sent, and closed in the journal so no page takes it back.
+        // Delete the saved slices as well. If deletion fails, still mark the entry closed for recovery.
         await kept
-        await saveRecording({ ...item, text: '', insertedAt: Date.now() }).catch(() => undefined)
+        await discardRecording(item.id).catch(() =>
+          saveRecording({ ...item, text: '', insertedAt: Date.now() }).catch(() => undefined))
         return set('off')
       }
       finishing = me
@@ -206,28 +215,41 @@ export async function startDictation(key: string): Promise<void> {
     // A slice every second: what was said is in the browser's storage within a second, whatever happens to the page.
     r.start(1000)
   } catch (e) {
+    if (opening !== request) return
+    opening = null
     closeMeter(ctx)
     stream?.getTracks().forEach((t) => t.stop())
     current = null
     set('off')
     throw e
   }
+  opening = null
+  set('on')
+  navigator.vibrate?.(8)
 }
 
-/** Stops it from the box with this draft key: the words go there, and are sent once written when `send` (weevboss's
- *  box). `fail` says a failed transcription, or with `send` an empty one, in that box. */
+/** Stops it from the box with this draft key: the words go there, and are sent once written only on explicit send.
+ *  `fail` says a failed transcription, or with `send` an empty one, in that box. */
 export function stopDictation(key: string, fail: (m: string) => void, send = false) {
   if (!current || current.r.state === 'inactive') return
   current.stop = { key, fail, send }
   current.r.stop()
+  navigator.vibrate?.(8)
 }
 
 /** The cancel by a box that sends its dictation: while recording, the recording is thrown away (nothing written,
  *  nothing sent); while its words are written, they land in the box unsent. */
 export function cancelDictation() {
+  if (opening) {
+    closeMeter(opening.ctx)
+    opening = null
+    set('off')
+    return
+  }
   if (current && current.r.state !== 'inactive') {
     current.discard = true
     current.r.stop()
+    navigator.vibrate?.(8)
     return
   }
   if (finishing?.stop?.send) {
@@ -268,6 +290,7 @@ async function recoverOnce() {
 /** Tests only. */
 export function resetDictation() {
   closeMeter(undefined)
+  opening = null
   current = null
   finishing = null
   recovered.clear()

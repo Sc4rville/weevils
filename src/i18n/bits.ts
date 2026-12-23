@@ -34,7 +34,6 @@ export default defineMessages({
     suggestLearner: 'Apprendre',
     suggestOff: 'Suggestions coupées',
     transcribing: 'je transcris…',
-    /** weevboss's box sends a dictation once it is written (src/ui/dictation.ts). */
     transcribingSends: 'je transcris, puis j’envoie…',
     stopAndSend: 'arrêter et envoyer',
     cancelRecording: 'annuler : rien n’est envoyé',
@@ -43,7 +42,7 @@ export default defineMessages({
     notSent: (why: string) => `pas parti : ${why}`,
     attachAny: 'joindre un fichier ou une photo',
     attachClipboardImage: 'joindre l’image copiée',
-    stopDictation: 'arrêter et transcrire',
+    stopDictation: 'arrêter et relire',
     stopTurn: 'Arrêter',
     stopping: 'J’arrête…',
     stopAlready: 'Il avait déjà fini avant l’arrêt.',
@@ -108,7 +107,6 @@ export default defineMessages({
     suggestLearner: 'Learner',
     suggestOff: 'Suggestions off',
     transcribing: 'transcribing…',
-    /** weevboss's box sends a dictation once it is written (src/ui/dictation.ts). */
     transcribingSends: 'transcribing, then sending…',
     stopAndSend: 'stop and send',
     cancelRecording: 'cancel: nothing is sent',
@@ -117,7 +115,7 @@ export default defineMessages({
     notSent: (why: string) => `not sent: ${why}`,
     attachAny: 'attach a file or photo',
     attachClipboardImage: 'attach the copied image',
-    stopDictation: 'stop and transcribe',
+    stopDictation: 'stop and edit',
     stopTurn: 'Stop',
     stopping: 'Stopping…',
     stopAlready: 'It had already finished before the stop.',

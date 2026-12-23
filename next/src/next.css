@@ -66,15 +66,11 @@ body { overflow: hidden; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder { color: var(--ink); opacity: .5; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .prompt { order: 0; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .tool-btn[aria-pressed] { margin-left: auto; }
-:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .send { margin-left: auto; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer > .in > .send { margin-left: auto; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .tool-btn[aria-pressed] ~ .send { margin-left: 0; }
 /* The stop sign, only while the agent works, sits right left of the mic (or of the send arrow with no mic): it takes the push to the right. */
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .stop-turn { margin-left: auto; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .stop-turn ~ :is(.tool-btn[aria-pressed], .send) { margin-left: 0; }
-/* weevboss's dictation cancel (voiceSends), only while it records or writes words that will be sent: right left of the mic. */
-:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .voice-cancel { margin-left: auto; }
-:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .stop-turn ~ .voice-cancel,
-:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .voice-cancel ~ :is(.tool-btn[aria-pressed], .send) { margin-left: 0; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .attach-line { padding: 8px 14px 0; }
 /* A setup question (a key to paste, an address, a choice: src/ui/setup.tsx SetupComposer) is the box itself, turned:
    the theme's ink becomes its ground and its ground the words, whatever the theme (its corners, edge and shadow stay

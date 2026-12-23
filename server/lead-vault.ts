@@ -12,7 +12,7 @@ import { GRACE_MS, LEASE_MS, MARGIN_MS } from './lead-lease.ts'
 
 const LEASE = 'refs/core/lease', STATE = 'refs/core/state'
 const worker = fileURLToPath(import.meta.url)
-export type Ticket = { term: number; holder: string; state: string; tip: string; asked: number; lifetime?: number }
+export type Ticket = { term: number; holder: string; state: string; tip: string; asked: number; lifetime?: number; repos?: Record<string, string> }
 const oid = (s: string) => /^[a-f0-9]{40}$/.test(s)
 export function location(home = os.homedir()) {
   const data = path.join(home, '.local/share/weevils'), config = path.join(home, '.config/weevils')
@@ -44,7 +44,10 @@ export class VaultWitness {
   async publish(old: Ticket | null, holder: string, state: string, take = false): Promise<Ticket> {
     const { remote, staging, key } = this.o
     if (!oid(state) || (old && !oid(old.tip))) throw new Error('invalid_tip')
-    const record = { lifetime: LEASE_MS + GRACE_MS, term: (old?.term ?? 0) + Number(take), holder, state }
+    // Carry the encrypted project list with the lease. Followers can discover new
+    // repositories without fetching a complete core snapshot at every refresh.
+    const repos = old?.state === state && old.repos ? old.repos : (await readIndex(this.o, state)).repos
+    const record = { repos, lifetime: LEASE_MS + GRACE_MS, term: (old?.term ?? 0) + Number(take), holder, state }
     const id = await writeBlob(staging, seal(key, 'fleet', 'core-lease', Buffer.from(JSON.stringify(record))))
     const tree = await mktree(staging, ['100644 blob ' + id + '\tl'])
     const tip = await text(staging, ['commit-tree', tree, '-m', 'lease'], { env: NEUTRAL })
@@ -164,14 +167,22 @@ async function main() {
   if (cmd === 'seed') { await vault.seed(); return }
   if (cmd === 'pack') { console.log(await snapshot(o, arg)); return }
   if (cmd === 'take') { console.log(JSON.stringify(await vault.take(arg, me))); return }
-  if (cmd === 'refresh') {
-    await restoreVault({ dir: path.join(o.data, 'weevbook'), staging: path.join(o.data, 'vault.git'), remote: o.remote, key: o.key, ssh: o.ssh, machine: arg })
-    const pending = path.join(o.data, 'lead/pending.json')
-    if (!fs.existsSync(pending) || !JSON.parse(fs.readFileSync(pending, 'utf8')).length) return
+  const syncProjects = (repos: Record<string, string>) => {
+    const pending = cloneProjects(o.projects, repos)
+    fs.writeFileSync(path.join(o.data, 'lead/pending.json'), JSON.stringify(pending), { mode: 0o600 })
+    if (pending.length) process.exitCode = 3
   }
-  if (['refresh', 'join', 'verify', 'projects'].includes(cmd)) {
-    // Project refresh uses its own refs so it cannot change the election's observation.
-    if (cmd === 'refresh') vault.o = { ...o, staging: path.join(o.data, 'lead/refresh.git') }
+  if (cmd === 'refresh') {
+    // Use independent refs and locks. A busy journal must not prevent a project sync.
+    const refresh = new VaultWitness({ ...o, staging: path.join(o.data, 'lead/refresh.git') })
+    const work = await Promise.allSettled([
+      refresh.read().then(t => syncProjects(t.repos ?? {})),
+      restoreVault({ dir: path.join(o.data, 'weevbook'), staging: path.join(o.data, 'vault.git'), remote: o.remote, key: o.key, ssh: o.ssh, machine: arg }),
+    ])
+    if (work.some(r => r.status === 'rejected')) throw new Error('refresh_pending')
+    return
+  }
+  if (['join', 'verify', 'projects'].includes(cmd)) {
     const t = await vault.read(true)
     const m = await readIndex(vault.o, t.state)
     if (cmd === 'verify') {
@@ -182,9 +193,7 @@ async function main() {
       const r = await restoreVault({ dir: path.join(o.data, 'weevbook'), staging: path.join(o.data, 'vault.git'), remote: o.remote, key: o.key, ssh: o.ssh, machine: arg })
       if (r.differ.length) throw new Error('divergent_journals')
     }
-    const pending = cloneProjects(o.projects, m.repos)
-    fs.writeFileSync(path.join(o.data, 'lead/pending.json'), JSON.stringify(pending), { mode: 0o600 })
-    if (pending.length) process.exitCode = 3
+    syncProjects(m.repos)
     return
   }
   throw new Error('unknown_action')

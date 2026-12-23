@@ -45,7 +45,7 @@ import TM from '../i18n/thread'
 import { threadsOn } from './threads-on'
 import { isUnread, useSeen } from './seen'
 import { AutoMark, G, Icon } from './icons'
-import { cancelDictation, mountBox, startDictation, stopDictation, useDictation, useDictationSends } from './dictation'
+import { appendTranscript, cancelDictation, mountBox, startDictation, stopDictation, useDictation, useDictationSends } from './dictation'
 import { AppLink, ChatCopyLink, LivingLink, appLink, chatCopyLink, livingLink } from './living-link'
 import { LinkMark, Marked } from './link-mark'
 import { isBareLabel, shortLink } from '../../shared/link-brands'
@@ -438,7 +438,7 @@ export function useStopSign(onStop: (() => void | Promise<void | StopOutcome>) |
 // ---- The box alive (convo/composer.css): what moves in it, and when it may take the focus by itself.
 import './convo/life.css'
 import './convo/composer.css'
-import { readLevels, useDictationLevel } from './dictation'
+import { elapsedSeconds, readLevels, useDictationLevel } from './dictation'
 
 /** The person asked for less motion: nothing moves by script (the CSS stills the rest). */
 const lessMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -465,6 +465,16 @@ function askFocus(take: () => void): () => void {
   return () => { showing = showing.filter((t) => t !== take) }
 }
 
+function RecordingTime() {
+  const [seconds, setSeconds] = useState(elapsedSeconds)
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds(elapsedSeconds()), 500)
+    return () => clearInterval(timer)
+  }, [])
+  return <span role="timer">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
+}
+
+const HISTORY = 32
 /** The mic while it records: four square bars, one per band of the voice, as tall as what the recording hears
  *  (dictation.ts reads its own stream). About thirty looks a second, written straight on the bars (scaleY, nothing
  *  re-renders), riding the page's frames: hidden, the tab gives none and the loop rests. */
@@ -472,23 +482,37 @@ function MicLevel() {
   const bars = useRef<(HTMLSpanElement | null)[]>([])
   useEffect(() => {
     const levels = [0, 0, 0, 0]
-    const shown = ['', '', '', '']
+    const history = Array<number>(HISTORY).fill(0)
+    const shown: string[] = []
+    const paint = (v: number, i: number) => {
+      const s = `scaleY(${(0.14 + 0.86 * v).toFixed(2)})`
+      const bar = bars.current[i]
+      if (bar && s !== shown[i]) { bar.style.transform = s; shown[i] = s }
+    }
+    let sampled = 0
     let frame = 0
     let last = 0
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick)
       if (now - last < 30 || !readLevels(levels)) return
       last = now
-      levels.forEach((v, i) => {
-        const s = `scaleY(${(0.2 + 0.8 * v).toFixed(2)})`
-        const bar = bars.current[i]
-        if (bar && s !== shown[i]) { bar.style.transform = s; shown[i] = s }
-      })
+      levels.forEach((v, i) => paint(v, HISTORY + i))
+      // Leave two seconds of speech behind the four live bands. No extra reads of the microphone.
+      if (now - sampled >= 60) {
+        sampled = now
+        history.shift()
+        history.push(Math.pow(Math.max(...levels), 3))
+        history.forEach(paint)
+      }
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
   }, [])
-  return <span className="mic-level" aria-hidden>{[0, 1, 2, 3].map((i) => <span key={i} ref={(el) => { bars.current[i] = el }} />)}</span>
+  const bar = (i: number) => <span key={i} ref={(el: HTMLSpanElement | null) => { bars.current[i] = el }} />
+  return <span className="mic-wave" aria-hidden>
+    {Array.from({ length: HISTORY }, (_, i) => bar(i))}
+    <span className="mic-level">{[0, 1, 2, 3].map((i) => bar(HISTORY + i))}</span>
+  </span>
 }
 
 export function Composer({
@@ -501,7 +525,6 @@ export function Composer({
   className = 'tone',
   disabled,
   voice = true,
-  voiceSends = false,
   draft,
   formRef,
   sayErrors = false,
@@ -526,13 +549,8 @@ export function Composer({
   prompt?: ReactNode
   className?: string
   disabled?: boolean
-  /** Dictation, one tap to record and one to transcribe into the box: in every box to write a message in, unless a box says otherwise (2026-11-23). */
+  /** One tap to record, then choose whether to edit, send or discard the dictation. */
   voice?: boolean
-  /** weevboss's box (2026-12-12, like the ChatGPT and Claude apps): the tap that stops a dictation sends it once written,
-   *  no third tap. A small cancel beside the mic throws a recording away, or keeps the words unsent while they are
-   *  written. Sessions and automations keep the two steps: their agents act on what they read, so the words are read
-   *  over first. */
-  voiceSends?: boolean
   /** Texte posé dans le champ de l'extérieur (dictée par le logo) ; n change à chaque nouveau texte. */
   draft?: { text: string; n: number; reset?: boolean }
   /** Pour envoyer depuis l'extérieur (troisième tap sur le logo). */
@@ -611,7 +629,10 @@ export function Composer({
   useEffect(() => { if (autoFocus) field.current?.focus({ preventScroll: true }) }, [autoFocus])
   const [busy, setBusy] = useState(false)
   const [files, setFiles] = useState<Attachment[]>([])
-  const rec = useDictation()
+  const dictation = useDictation()
+  const rec = voice && !disabled ? dictation : 'off'
+  const dictating = rec !== 'off'
+  const delivering = useRef(false)
   const willSend = useDictationSends()
   const [err, setErr] = useState<string | null>(null)
   const stop = useStopSign(onStop, setErr)
@@ -659,10 +680,18 @@ export function Composer({
     if (!arrow || typeof arrow.animate !== 'function' || lessMotion()) return
     arrow.animate([{ transform: 'none', easing: OUT }, { transform: 'translateY(-5px)', offset: 0.4, easing: OUT }, { transform: 'none' }], { duration: 300 })
   }
+  // During transcription the spinner holds the arrow's place. Fire when the normal arrow returns.
+  const fireOnReturn = useRef(false)
+  useLayoutEffect(() => {
+    if (!dictating && fireOnReturn.current) {
+      fireOnReturn.current = false
+      fire()
+    }
+  }, [dictating])
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const form = e.currentTarget as HTMLFormElement
-    if (busy || disabled) return
+    if (busy || disabled || (dictating && !delivering.current)) return
     // On a phone the keyboard closes; on a computer the box keeps the focus, to write the next message at once.
     if (!keyboardSends()) (document.activeElement as HTMLElement | null)?.blur?.()
     // Use the live value: mobile IME may commit its final characters on blur.
@@ -676,7 +705,8 @@ export function Composer({
     // thread shows the message at once (its pending bubble); the outbox keeps it across a reload. A second submit
     // event from the same tap finds the box already empty.
     flushSync(() => { setText(''); setFiles([]); setErr(null); setSending((n) => n + 1) })
-    fire()
+    if (dictating) fireOnReturn.current = true
+    else fire()
     // On a computer the caret is back in the box at once, even when the arrow was clicked (it took the focus).
     if (keyboardSends()) {
       const a = document.activeElement, box = field.current
@@ -727,7 +757,7 @@ export function Composer({
   // Pasted or dropped from the computer (a screenshot, a copied image, files from the desktop): attached at once, like
   // the + button, and sent only with the message. The pasted image is remembered, so weevboss's clipboard offer
   // doesn't propose it again.
-  const canTake = !!onAttach && !disabled
+  const canTake = !!onAttach && !disabled && !dictating
   const take = (list: File[]) => {
     if (!canTake) return
     setErr(null)
@@ -737,6 +767,7 @@ export function Composer({
   // Several lines pasted in a one-line box (a log, some code, a long note from the computer) keep their line breaks: the
   // box grows into the roomy one for this draft (roomy below) rather than flattening the text into one line.
   const onPaste = (e: React.ClipboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (rec === 'wait' && willSend) return
     if (canTake && pasteFiles(e, take, () => setErr(t.dragFilesInstead))) return
     const pastedText = e.clipboardData.getData('text/plain')
     if (roomy || !/\n/.test(pastedText.trim())) return
@@ -804,31 +835,55 @@ export function Composer({
   // conversation, and the words land in the box that stops it.
   useEffect(() => mountBox(key, {
     put: (heard, send) => {
-      const add = (cur: string) => (cur ? `${cur.replace(/\s+$/, '')} ${heard}` : heard)
+      const add = (cur: string) => appendTranscript(cur, heard)
       if (!send || !formEl.current) return setText(add)
-      // Stopped in a box that sends (voiceSends): the words go into it, then out like a tap on send.
+      // Only the explicit arrow can submit while the recording row owns the box.
       flushSync(() => setText(add))
-      formEl.current?.requestSubmit()
+      delivering.current = true
+      try { formEl.current?.requestSubmit() } finally { delivering.current = false }
     },
   }), [key])
-  const toggleRec = async () => {
-    if (rec === 'wait') return
-    if (rec === 'on') return stopDictation(key, (m) => {
-      // A failed dictation is said briefly, then fades: it never stays on screen. Its audio is kept and tried again.
-      if (!alive.current) return
+  const finish = (send: boolean) => {
+    if (send && busy) return
+    if (keyboardSends()) field.current?.focus({ preventScroll: true })
+    stopDictation(key, (m) => {
+      if (!alive.current || keyRef.current !== key) return
       setErr(m)
       setTimeout(() => setErr((cur) => (cur === m ? null : cur)), 4000)
-    }, voiceSends)
+    }, send)
+  }
+  const record = async () => {
     setErr(null)
+    // Keep shortcuts local to the box even when several conversations are mounted.
+    if (keyboardSends()) field.current?.focus({ preventScroll: true })
+    else field.current?.blur()
     try {
       await startDictation(key)
     } catch (e) {
       setErr(/denied|permission|NotAllowed/i.test((e as Error).message + (e as Error).name) ? tr(M).micDenied : (e as Error).message)
     }
   }
+  const voiceKey = (e: ReactKeyboardEvent<HTMLFormElement>) => {
+    if (!canVoice || disabled || e.nativeEvent.isComposing || e.keyCode === 229) return
+    const mod = e.ctrlKey || e.metaKey
+    if (!dictating && mod && e.shiftKey && e.key.toLowerCase() === 'm') {
+      e.preventDefault()
+      if (!e.repeat) void record()
+    } else if (dictating && e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      cancelDictation()
+    } else if (dictating && e.key === 'Enter' && !e.shiftKey && !e.altKey && (mod || e.target === field.current)) {
+      e.preventDefault()
+      e.stopPropagation()
+      if (!e.repeat && rec === 'on') finish(mod)
+    }
+  }
+  const waiting = willSend ? t.transcribingSends : t.transcribing
+  const hint = rec === 'wait' ? waiting : rec === 'on' ? t.listening : placeholder
 
   return (
-    <form ref={(node) => { formEl.current = node; if (formRef) formRef.current = node }} className={`composer band ${className}`} aria-busy={busy || sending > 0} data-draft={!!text || !!files.length || !!held} data-suggest={suggesting || (lensPlace === 'row' && quiet) || undefined} onSubmit={submit}>
+    <form ref={(node) => { formEl.current = node; if (formRef) formRef.current = node }} className={`composer band ${className}`} aria-busy={busy || sending > 0} data-draft={!!text || !!files.length || !!held} data-suggest={suggesting || (lensPlace === 'row' && quiet) || undefined} onSubmit={submit} onKeyDownCapture={voiceKey}>
       {(files.length > 0 || err) && (
         <div className="in meta attach-line">
           {files.length > 0 && (
@@ -880,7 +935,8 @@ export function Composer({
             onTouchMove={(e) => e.stopPropagation()}
             onTouchEnd={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
-            placeholder={rec === 'on' ? t.listening : rec === 'wait' ? (willSend ? t.transcribingSends : t.transcribing) : placeholder}
+            placeholder={hint}
+            readOnly={rec === 'wait' && willSend}
             aria-label={label}
             enterKeyHint="send"
             autoComplete="off"
@@ -901,7 +957,8 @@ export function Composer({
               e.preventDefault()
               e.currentTarget.form?.requestSubmit()
             }}
-            placeholder={rec === 'on' ? t.listening : rec === 'wait' ? (willSend ? t.transcribingSends : t.transcribing) : placeholder}
+            placeholder={hint}
+            readOnly={rec === 'wait' && willSend}
             aria-label={label}
             autoComplete="off"
             disabled={disabled}
@@ -913,7 +970,8 @@ export function Composer({
             onChange={(e) => setText(e.target.value)}
             onFocus={onFocus}
             onPaste={onPaste}
-            placeholder={rec === 'on' ? t.listening : rec === 'wait' ? (willSend ? t.transcribingSends : t.transcribing) : placeholder}
+            placeholder={hint}
+            readOnly={rec === 'wait' && willSend}
             aria-label={label}
             enterKeyHint="send"
             autoComplete="off"
@@ -931,8 +989,8 @@ export function Composer({
           </div>
         )}
         {resting && <span className="rest-caret" aria-hidden ref={restCaret} />}
-        {lens && !disabled && <SuggestLens mode={lens.mode} onChoose={lens.onChoose} onPlace={setLensPlace} />}
-        {onAttach && !disabled && (
+        {!dictating && lens && !disabled && <SuggestLens mode={lens.mode} onChoose={lens.onChoose} onPlace={setLensPlace} />}
+        {canTake && (
           <>
             <input ref={picker} type="file" multiple hidden onChange={(e) => void pick(e.target.files)} />
             {capture.candidate ? (
@@ -950,27 +1008,54 @@ export function Composer({
             )}
           </>
         )}
-        {tools}
-        {onStop && (
+        {!dictating && tools}
+        {!dictating && onStop && (
           <button type="button" className={`tool-btn stop-turn${stop.stopping ? ' stopping' : ''}`} aria-disabled={stop.stopping || undefined}
             aria-label={stop.stopping ? t.stopping : t.stopTurn} title={stop.stopping ? t.stopping : t.stopTurn} onClick={stop.tap}>
             <Icon name="stop" />
           </button>
         )}
-        {canVoice && !disabled && voiceSends && (rec === 'on' || (rec === 'wait' && willSend)) && (
-          <button type="button" className="tool-btn voice-cancel" onClick={cancelDictation}
-            aria-label={rec === 'on' ? t.cancelRecording : t.keepUnsent} title={rec === 'on' ? t.cancelRecording : t.keepUnsent}>
-            <Icon name="close" />
-          </button>
+        {dictating ? (
+          <div className="voice-row">
+            {(rec !== 'wait' || willSend) && (
+              <button type="button" className="tool-btn voice-cancel" onClick={cancelDictation} aria-keyshortcuts="Escape"
+                aria-label={rec === 'wait' ? t.keepUnsent : t.cancelRecording} title={rec === 'wait' ? t.keepUnsent : t.cancelRecording}>
+                <Icon name="close" />
+              </button>
+            )}
+            {rec === 'on' ? (
+              <>
+                <RecordingTime />
+                {leveled ? <MicLevel /> : <span className="voice-pulse"><Icon name="mic" /></span>}
+                <button type="button" className="tool-btn voice-edit" onClick={() => finish(false)}
+                  aria-label={t.stopDictation} title={t.stopDictation} aria-keyshortcuts="Enter">
+                  <Icon name="check" />
+                </button>
+                <button type="button" ref={sendBtn} className="send" onClick={() => finish(true)} disabled={busy}
+                  aria-label={t.stopAndSend} title={t.stopAndSend} aria-keyshortcuts="Control+Enter Meta+Enter">
+                  <Icon name="arrow" />
+                </button>
+              </>
+            ) : (
+              <span className="voice-status" role="status">
+                {text && rec === 'wait' && <span className="ellipsis">{waiting}</span>}
+                <span className="spin"><Icon name="star" /></span>
+              </span>
+            )}
+          </div>
+        ) : (
+          <>
+            {canVoice && !disabled && (
+              <button type="button" className="tool-btn" onClick={() => void record()} aria-label={t.dictate}
+                aria-pressed={false} aria-keyshortcuts="Control+Shift+M Meta+Shift+M">
+                <Icon name="mic" />
+              </button>
+            )}
+            <button ref={sendBtn} className="send" type="submit" disabled={(!text.trim() && !files.length && !held) || busy || disabled} aria-label={t.send}>
+              <Icon name="arrow" />
+            </button>
+          </>
         )}
-        {canVoice && !disabled && (
-          <button type="button" className={`tool-btn ${rec === 'on' ? 'rec' : ''}${leveled ? ' leveled' : ''}`} onClick={() => void toggleRec()} aria-label={rec === 'on' ? (voiceSends ? t.stopAndSend : t.stopDictation) : t.dictate} aria-pressed={rec === 'on'}>
-            {rec === 'wait' ? <span className="spin"><Icon name="star" /></span> : leveled ? <MicLevel /> : <Icon name="mic" />}
-          </button>
-        )}
-        <button ref={sendBtn} className="send" type="submit" disabled={(!text.trim() && !files.length && !held) || busy || disabled} aria-label={t.send}>
-          <Icon name="arrow" />
-        </button>
       </div>
     </form>
   )

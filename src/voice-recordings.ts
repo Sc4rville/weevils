@@ -50,6 +50,17 @@ export async function saveVoiceChunk(recording: VoiceRecording, seq: number, chu
     tx.onerror = tx.onabort = () => reject(tx.error)
   })
 }
+/** Explicit discard only. A failed transcription and an inserted draft still keep their recovery audio. */
+export async function discardRecording(id: string) {
+  const db = await database()
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(['recordings', 'chunks'], 'readwrite')
+    tx.objectStore('recordings').delete(id)
+    tx.objectStore('chunks').delete(IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]))
+    tx.oncomplete = () => resolve()
+    tx.onerror = tx.onabort = () => reject(tx.error)
+  })
+}
 export async function voiceRecordings(scope: string): Promise<VoiceRecording[]> {
   const db = await database()
   const all = await new Promise<VoiceRecording[]>((resolve, reject) => {

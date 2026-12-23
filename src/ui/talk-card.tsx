@@ -371,7 +371,7 @@ function Field({ item, id, back }: { item: ForYouItem; id: string; back: TalkLoc
     <div className="tk-field"
       onFocus={(e) => { if (!(e.target instanceof HTMLTextAreaElement)) return; warmed.current = false; if (Date.now() - tapped.at < 1500 && tapped.on instanceof Node && e.currentTarget.contains(tapped.on)) warm() }}
       onInput={() => { warm(); clearTalkError(id) }}>
-      <Composer multiline voice voiceSends sayErrors className="tk-box" draftKey={`talk:${id}`} placeholder="" label={t.writeHere}
+      <Composer multiline voice sayErrors className="tk-box" draftKey={`talk:${id}`} placeholder="" label={t.writeHere}
         draft={back ? { text: back.text, n: back.n } : undefined}
         onSend={(text) => { void sayInTalk(item, { text, via: dictationState() === 'off' ? 'text' : 'voice' }) }} />
     </div>

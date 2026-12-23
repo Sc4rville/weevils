@@ -2,10 +2,15 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
-## D-91 · 2026-12-23 · First launch and Settings share Connections, usable without any AI
+## D-92 · 2026-12-23 · First launch and Settings share Connections, usable without any AI
 - A newcomer must be able to add a machine or sign in before any agent can help. The server runs the installer, login and read-only checks directly. D-12 still requires an explicit choice of engine.
 - Requested for the first-run experience on 23 December. See [onboarding](../onboarding.md).
 - Active.
+
+## D-91 · 2026-12-23 · Every composer offers edit, send and discard while recording
+- **Why** The person can decide at the end of each recording whether to review it or send it straight away. Keep the existing draft in view and append the transcript to it.
+- **How** The checkmark replaces the mic and always keeps a draft. Only the arrow or the explicit send shortcut sends. During transcription the cancel action can still stop delivery. Interrupted and recovered recordings remain drafts.
+- **Status** Active for the composer. Supersedes D-22 there. The classic voice logo keeps its own controls.
 
 ## D-90 · 2026-12-23 · A vault fleet elects through the existing GitHub vault and only the leader connects to the phone relays
 - **Why:** One remaining computer needs both an independent witness and a recoverable core. A majority of offline peers cannot grant that lease. This choice requires GitHub and the external phone route to stay available.
@@ -390,7 +395,7 @@
 ## D-22 · 2026-12-12 · Dictation sends by itself only where weevboss reads it; boxes whose agents act on what they read (sessions, session talks, automations) keep dictate-then-send
 - **Why:** A misheard voice note to weevboss costs a reply; a misheard instruction to an autonomous agent costs work done wrong, so the words are read over first there
 - **From:** claude (session 71f389bb)
-- **Status:** active
+- **Status:** superseded for the composer by D-91
 
 ## D-21 · 2026-12-08 · The core runs on every machine; one leads at a time, under a lease kept by a witness on the hub (the machine the others reach over SSH), with its term as fencing token
 - **Why:** a throttled VPS froze the whole app while the PC, with no core of its own, could only show read-only; a witness on the hub's sshd decides between two machines that cannot tell a dead peer from a dead link, without a third-party service, and GitHub keeps the repos and the history so only the core's small state is mirrored

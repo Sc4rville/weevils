@@ -333,7 +333,7 @@ function Conversation({ item, opened, conv, title, open, author, messages, worki
       </div>
       {conv.box && (
         <div className="nx-composer fy-side-box">
-          <AppComposer multiline voice voiceSends={conv.kind === 'boss'} sayErrors draftKey={`session:${conv.kind === 'boss' ? '__main' : conv.id}`} placeholder={placeholder} label={placeholder}
+          <AppComposer multiline voice sayErrors draftKey={`session:${conv.kind === 'boss' ? '__main' : conv.id}`} placeholder={placeholder} label={placeholder}
             onSend={(text) => submit(text).then(() => undefined)} onAttach={(text, files) => submit(text, files).then(() => undefined)}
             onStop={working && stoppable ? stop : undefined} />
         </div>

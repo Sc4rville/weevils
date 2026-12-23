@@ -2,6 +2,15 @@
 
 A short summary of what changed after the first working version.
 
+## 2026-12-23 — Dictate, then edit or send
+
+Tap the mic once to start. While recording, ✓ adds your words to the draft, ↑ sends both together and × discards
+only the recording. A timer and live waveform appear in the same row. While the words are being
+transcribed, × can still stop a send and leave the text in the box.
+
+With the cursor in the message box, Ctrl+Shift+M starts recording. Enter keeps the words to edit, Ctrl+Enter
+sends and Escape cancels. On a Mac use Command in place of Ctrl.
+
 ## 2026-12-18 — weevboss answers faster
 
 - A message ChatGPT passes on with « The full chat » reaches weevboss with that chat already read: no more minute spent

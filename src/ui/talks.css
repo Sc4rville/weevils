@@ -262,6 +262,7 @@ article.tk-card .tk-field form.composer > .in {
   position: relative; display: flex; flex-wrap: nowrap; align-items: flex-end; gap: 4px;
   max-width: none; min-height: 0; margin: 0 -10px 0 0; padding: 0;
 }
+article.tk-card .tk-field form.composer > .in:has(> .voice-row) { flex-wrap: wrap; }
 article.tk-card .tk-field form.composer > .in.attach-line { margin: 0 0 6px; font-size: 0.9375rem; font-weight: 600; opacity: 0.8; }
 article.tk-card .tk-field form.composer textarea {
   flex: 1 1 auto; order: 0; min-width: 0; min-height: 0; max-height: 45dvh; margin: 0; padding: 6px 0;
@@ -277,8 +278,8 @@ article.tk-card .tk-field form.composer :is(.tool-btn, .send) {
   display: grid; place-items: center; background: none; border: 0; color: var(--ink);
 }
 article.tk-card .tk-field form.composer .tool-btn { opacity: 0.6; }
-article.tk-card .tk-field form.composer .tool-btn:is(:hover, :focus-visible, .rec) { opacity: 1; }
-article.tk-card .tk-field form.composer .tool-btn.rec { color: var(--acc); }
+article.tk-card .tk-field form.composer .tool-btn:is(:hover, :focus-visible, .voice-edit) { opacity: 1; }
+article.tk-card .tk-field form.composer :is(.mic-wave, .voice-pulse) { color: var(--acc); }
 article.tk-card .tk-field form.composer .send { opacity: 1; }
 article.tk-card .tk-field form.composer .send:disabled { display: none; }
 article.tk-card .tk-field form.composer :is(.tool-btn, .send) svg { width: 22px; height: 22px; }

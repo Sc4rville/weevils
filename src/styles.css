@@ -2404,12 +2404,7 @@ button.copy.done {
   line-height: 1;
 }
 
-.tool-btn.rec {
-  color: var(--fluo);
-  animation: pulse 1s ease-in-out infinite;
-}
-
-/* The cancel beside the mic of a box that sends its dictation (weevboss's): quiet, like the stop sign. */
+/* The cancel at the start of the dictation row: quiet, like the stop sign. */
 .tool-btn.voice-cancel { opacity: .7; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .tool-btn.voice-cancel:hover, .tool-btn.voice-cancel:focus-visible { opacity: 1; }
 

@@ -138,12 +138,15 @@ main() {
     curl -fsS -m 15 --data-urlencode "id=$id" --data-urlencode "why=$why" --data-urlencode "fix=$fix" "$base/api/join/$code/failed" >/dev/null 2>&1 </dev/null || true
     rm -f "$fail"
     if [ -n "$fix" ]; then
-      say "weevboss est prévenu. Une fois la commande ci-dessus lancée, demande-lui une nouvelle ligne et colle-la ici." "weevboss has been told. Once you have run the command above, ask it for a new line and paste it here." # i18n-ignore
+      say "Après la commande ci-dessus, copie une nouvelle commande dans Réglages → Connexions." "Run the command above, then copy a new one from Settings → Connections." # i18n-ignore
     else
-      say "weevboss est prévenu. Demande-lui une nouvelle ligne et colle-la ici pour réessayer." "weevboss has been told. Ask it for a new line and paste it here to try again." # i18n-ignore
+      say "Pour réessayer, copie une nouvelle commande dans Réglages → Connexions." "To try again, copy a new command from Settings → Connections." # i18n-ignore
     fi
     exit "$rc"
   fi
   rm -f "$fail"
+  if [ "$fleet" = 1 ]; then
+    curl -fsS -m 15 --data-urlencode "id=$id" "$base/api/join/$code/installed" >/dev/null 2>&1 </dev/null || true
+  fi
 }
 main "$@"

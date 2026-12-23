@@ -15,5 +15,6 @@ export type ConnectionState =
   | { status: 'connected' }
   | { status: 'broken'; reason: ConnectionIssue }
 
-export type Connection = ConnectionState & { id: string; action: 'connect' | 'retry' | 'cancel' | 'check' }
+export type Member = { id: string; status: 'installing' | 'installed' | 'failed' }
+export type Connection = ConnectionState & { id: string; members?: Member[]; action: 'connect' | 'retry' | 'cancel' | 'check' }
 export type ConnectionRequest = { id: string; action: Connection['action'] | 'submit'; value?: string }

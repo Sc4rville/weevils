@@ -12,7 +12,7 @@ const KEY = `ssh-ed25519 ${'A'.repeat(68)} weevils@laptop`
 const KEY2 = `ssh-ed25519 ${'B'.repeat(68)} weevils@desk`
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'join-'))
 
-function setup(remotes = '', ids: string[] = ['box'], now = { t: 1_000_000 }, busy: (port: number) => boolean = () => false) {
+function setup(remotes = '', ids: string[] = ['box'], now = { t: 1_000_000 }, busy: (port: number) => boolean = () => false, fleet = false) {
   const dir = tmp()
   const join = new Join({
     file: path.join(dir, 'data', 'join.json'),
@@ -20,7 +20,7 @@ function setup(remotes = '', ids: string[] = ['box'], now = { t: 1_000_000 }, bu
     service: '/home/user/.local/bin/weevils-service',
     remotes: () => remotes,
     machineIds: () => ids,
-    busy,
+    busy, fleet,
     now: () => now.t,
   })
   return { dir, join, now, keys: () => fs.readFileSync(path.join(dir, '.ssh', 'authorized_keys'), 'utf8') }
@@ -235,10 +235,13 @@ describe('the core everywhere (docs/project/core-everywhere.md)', () => {
 })
 
 describe('the routes', () => {
-  async function serve(join: Join, joined: string[]) {
+  async function serve(join: Join, joined: string[], members: string[] = []) {
     const server = http.createServer(async (req, res) => {
       const url = new URL(req.url ?? '/', 'http://x')
-      if (!(await joinRoute(req, res, url.pathname, { join, machine: 'Box', lang: 'fr', hostKeys: (h) => [`${h} ssh-ed25519 KEY`], onJoined: (id) => joined.push(id) }))) {
+      if (!(await joinRoute(req, res, url.pathname, { join, machine: 'Box', lang: 'fr', hostKeys: (h) => [`${h} ssh-ed25519 KEY`], onJoined: (id) => joined.push(id),
+        onMember: (id, status) => members.push(id + ' ' + status),
+        vault: async () => ({ remote: 'git@github.com:alex/weevbook-vault.git', key: 'a'.repeat(43) + '=' }),
+      }))) {
         res.writeHead(418)
         res.end()
       }
@@ -246,6 +249,25 @@ describe('the routes', () => {
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
     return { server, base: `http://127.0.0.1:${(server.address() as { port: number }).port}` }
   }
+
+  it('tracks vault installation without a tunnel and accepts only one receipt from the right member', async () => {
+    const { join } = setup('', [], undefined, undefined, true)
+    const members: string[] = [], joined: string[] = []
+    const { server, base } = await serve(join, joined, members)
+    try {
+      const url = base + '/api/join/' + join.create('member@weevils.example.com')
+      const post = (suffix: string, id: string) => fetch(url + suffix, { method: 'POST', body: new URLSearchParams({ id, key: KEY, vault: KEY2 }) })
+      expect((await post('/installed', 'laptop')).status).toBe(404)
+      const reply = await post('', 'laptop')
+      const id = /^id=(.+)$/m.exec(await reply.text())![1]
+      expect(joined).toEqual([])
+      expect(members).toEqual([id + ' installing'])
+      expect((await post('/installed', 'wrong')).status).toBe(404)
+      expect((await post('/installed', id)).status).toBe(200)
+      expect((await post('/installed', id)).status).toBe(404)
+      expect(members).toEqual([id + ' installing', id + ' installed'])
+    } finally { server.close() }
+  })
 
   it('serves the script with its address, and answers a good code with where to connect', async () => {
     const { join } = setup()
@@ -321,7 +343,7 @@ describe('an install that stops on the other computer', () => {
         p.stdin.end(script)
       })
       expect(r.code).toBe(1)
-      expect(r.err).toContain('weevboss has been told. Once you have run the command above, ask it for a new line')
+      expect(r.err).toContain('Run the command above, then copy a new one from Settings → Connections')
       expect(failed).toEqual([[expect.stringMatching(/^[a-z0-9-]+$/), 'weevils could not install a package it needs on this computer: tmux.', 'sudo pacman -S --needed tmux']])
       // Said once: the same code cannot say it again.
       const again = await fetch(`${base}/api/join/${code}/failed`, { method: 'POST', body: new URLSearchParams({ id: failed[0][0], why: 'x' }) })

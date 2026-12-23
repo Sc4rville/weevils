@@ -57,7 +57,7 @@ export function ConnectionsPage({ finish, initial }: { finish?: () => void; init
   const [items, setItems] = useState<Connection[]>()
   const [error, setError] = useState(false)
   const [keys, setKeys] = useState<boolean | undefined>(initial && connectionKeys.some(k => k.name === initial) ? true : undefined)
-  const showKeys = keys ?? items?.some(x => connectionKeys.some(k => k.name === x.id) && (x.status === 'connecting' || x.status === 'broken'))
+  const showKeys = keys ?? items?.some(x => connectionKeys.some(k => k.name === x.id) && ((x.status === 'connecting' && x.action !== 'check') || x.status === 'broken'))
   const [busy, setBusy] = useState('')
   const revision = useRef(0)
   const load = useCallback(async () => {
@@ -67,7 +67,8 @@ export function ConnectionsPage({ finish, initial }: { finish?: () => void; init
       if (n === revision.current) { setItems(rows); setError(false) }
     } catch { if (n === revision.current) setError(true) }
   }, [])
-  const pending = items?.some(x => x.status === 'connecting' || (x.status === 'broken' && x.reason === 'busy'))
+  const members = items?.find(x => x.id === 'machine')?.members?.filter(m => !snap.machines.some(live => live.id === m.id))
+  const pending = members?.some(m => m.status === 'installing') || items?.some(x => x.status === 'connecting' || (x.status === 'broken' && x.reason === 'busy'))
   useEffect(() => {
     if (busy) return
     let gone = false, timer: ReturnType<typeof setTimeout>
@@ -93,8 +94,9 @@ export function ConnectionsPage({ finish, initial }: { finish?: () => void; init
   const started = useRef(false)
   useEffect(() => {
     if (!initial || !items || started.current) return
-    started.current = true
     const row = items.find(x => x.id === initial)
+    if (row?.status === 'connecting' && row.action === 'check') return
+    started.current = true
     if (row?.action === 'connect') void act({ id: initial, action: 'connect' })
   }, [initial, items])
 
@@ -105,13 +107,15 @@ export function ConnectionsPage({ finish, initial }: { finish?: () => void; init
     const name = key?.label ?? t[id as 'claude' | 'codex' | 'github' | 'machine']
     const step = item.status === 'connecting' ? item.step : null
     const reason = item.status === 'broken' ? t[item.reason] : undefined
-    const value = busy === id ? t.checking : step?.kind === 'checking' ? t.connecting :
+    const checking = !!step && item.action === 'check'
+    const canCancel = !checking && (step?.kind === 'checking' || step?.kind === 'installing')
+    const value = busy === id || checking ? t.checking : step?.kind === 'checking' ? t.connecting :
       step?.kind === 'installing' ? t.installing : item.status === 'connected' ? t.connected :
       id === 'machine' && item.status === 'disconnected' ? undefined : t[item.action]
     const offer = finish && item.status === 'disconnected' && !key && id !== 'machine'
     const mark = id === 'machine' ? '+' : id === 'github' ? <Mark name="github" /> : key ? '#' : <ToolIcon tool={id} size={18} />
     return <Fragment key={id}>
-      <Line ch={mark} value={offer ? undefined : value} meta={step && ['checking', 'installing'].includes(step.kind) ? t.cancel : undefined} disabled={!!busy} go={step || item.status === 'connected' ? null : '→'}
+      <Line ch={mark} value={offer ? undefined : value} meta={canCancel ? t.cancel : undefined} disabled={!!busy || checking} go={step || item.status === 'connected' ? null : '→'}
         label={item.status === 'connected' ? [name, t.connected, t.check].join(', ') : undefined}
         onClick={() => void act({ id, action: item.action })}>{offer ? t.connectTo(name) : name}</Line>
       {reason && <div className="in connection-step meta" role="status">{reason}</div>}
@@ -136,6 +140,9 @@ export function ConnectionsPage({ finish, initial }: { finish?: () => void; init
         return <Line key={m.id} ch="@" value={status} go={open && repair ? '→' : null} disabled={!open}
           meta={repair ? m.away?.detail || t.reconnect : undefined} onClick={open}>{m.name}</Line>
       })}
+      {members?.map(m => <Line key={m.id} ch="@" value={t[m.status]} disabled={m.status !== 'failed'}
+        go={m.status === 'failed' ? '→' : null} meta={m.status === 'failed' ? t.retry : undefined}
+        onClick={() => void act({ id: 'machine', action: 'connect' })}>{m.id.replace(/-[a-f0-9]{9}$/, '')}</Line>)}
       {row('machine')}
       <div className="in label">{t.other}</div>
       {row('github')}

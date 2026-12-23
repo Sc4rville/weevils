@@ -40,6 +40,7 @@ export interface JoinCode {
   used?: { id: string; at: number }
   /** When that computer's installer said it stopped (once per code). */
   failed?: number
+  installed?: number
 }
 
 /** What join.sh may say of a failed install: one line, no control characters, no backquote (it is shown as code). */
@@ -232,12 +233,20 @@ export class Join {
 
   /** That computer's installer stopped: the spent code (still kept an hour) and its machine id vouch for it, once. */
   failed(code: string, id: string): boolean {
+    return this.receipt(code, id, 'failed')
+  }
+
+  installed(code: string, id: string): boolean {
+    return this.fleet && this.receipt(code, id, 'installed')
+  }
+
+  private receipt(code: string, id: string, result: 'failed' | 'installed'): boolean {
     if (!CODE_RE.test(code)) return false
     const codes = this.read()
     const h = sha(code)
     const c = codes.find((x) => x.used && x.hash === h)
-    if (!c || c.used!.id !== id || c.failed) return false
-    c.failed = this.now()
+    if (!c || c.used!.id !== id || c.failed !== undefined || c.installed !== undefined) return false
+    c[result] = this.now()
     this.write(codes)
     return true
   }
@@ -293,6 +302,8 @@ export interface JoinRouteCtx {
   hostKeys?: (host: string) => string[]
   /** Its key is in: it is shown at once (connecting), on its tunnel port. */
   onJoined: (id: string, port: number) => void
+  /** Vault members have no tunnel. A receipt proves installation only. */
+  onMember?: (id: string, status: 'installing' | 'installed' | 'failed') => void
   /** That computer's installer stopped: why, in one sentence, and the command that fixes it (may be empty). */
   onFailed?: (id: string, why: string, fix: string) => void
   /** The vault for that machine (server/weevbook/vault-github.ts shareVault): its deploy key in, the remote and the
@@ -313,7 +324,7 @@ export async function joinRoute(req: http.IncomingMessage, res: http.ServerRespo
     text(200, fs.readFileSync(new URL('./join.sh', import.meta.url), 'utf8').replace('__BASE__', `${proto}://${host}`))
     return true
   }
-  const m = /^\/api\/join\/([A-Za-z0-9_-]{1,80})(\/failed)?$/.exec(pathname)
+  const m = /^\/api\/join\/([A-Za-z0-9_-]{1,80})(\/failed|\/installed)?$/.exec(pathname)
   if (!m || req.method !== 'POST') return false
   const chunks: Buffer[] = []
   let size = 0
@@ -324,11 +335,18 @@ export async function joinRoute(req: http.IncomingMessage, res: http.ServerRespo
   }
   const form = new URLSearchParams(Buffer.concat(chunks).toString('utf8'))
   // join.sh, after install.sh stopped on that computer: weevboss's thread says it rather than waiting for it.
+  if (m[2] === '/installed') {
+    const id = form.get('id') ?? ''
+    if (!ctx.join.installed(m[1], id)) return text(404, 'expired\n'), true
+    ctx.onMember?.(id, 'installed')
+    return text(200, 'ok\n'), true
+  }
   if (m[2]) {
     const id = form.get('id') ?? ''
     const why = failText(form.get('why') ?? '')
     if (!why || !ctx.join.failed(m[1], id)) return text(404, 'expired\n'), true
     console.log(`[join] ${id}: install failed (${why})`)
+    if (ctx.join.fleet) ctx.onMember?.(id, 'failed')
     ctx.onFailed?.(id, why, failText(form.get('fix') ?? '', 200))
     return text(200, 'ok\n'), true
   }
@@ -348,7 +366,12 @@ export async function joinRoute(req: http.IncomingMessage, res: http.ServerRespo
     }
   }
   if (ctx.join.fleet) {
-    if (!lines.some(line => line.startsWith('vault_key='))) return text(503, 'vault unavailable\n'), true
+    if (!lines.some(line => line.startsWith('vault_key='))) {
+      ctx.join.failed(m[1], r.id)
+      ctx.onMember?.(r.id, 'failed')
+      return text(503, 'vault unavailable\n'), true
+    }
+    ctx.onMember?.(r.id, 'installing')
     lines.push('fleet=1')
     if (process.env.WEEVILS_CHANNEL === 'edge' || process.env.WEEVILS_AUTHOR === '1') lines.push('channel=next')
   }

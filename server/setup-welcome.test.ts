@@ -181,6 +181,17 @@ function make(deps: Partial<SetupDeps> = {}, s = state(), kept: Consent | null =
 }
 
 describe('the first run, end to end', () => {
+  it('skipping Connections starts no turn and does not ask for an engine twice', async () => {
+    const confirmClaude = vi.fn()
+    const { it: s, texts, handoff, delegate } = make({ confirmClaude })
+    await s.welcome({ os: 'linux', mobile: false, standalone: false }, true)
+    expect(texts()).toContain(HELLO)
+    expect(texts()).not.toContain(CONNECT)
+    expect(confirmClaude).not.toHaveBeenCalled()
+    expect(handoff).not.toHaveBeenCalled()
+    expect(delegate).not.toHaveBeenCalled()
+  })
+
   it('weevboss speaks first with the sign-in link; the code pasted in the chat signs in, never reaches the model', async () => {
     const { it: s, texts } = make({}, state({ claude: { installed: true, logged: false }, projects: 1, projectNames: ['notes'] }))
     const mid = await s.welcome({ os: 'linux', mobile: false, standalone: false })

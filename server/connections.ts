@@ -1,10 +1,11 @@
-import { connectionKeys, type Account, type Connection, type ConnectionIssue, type ConnectionRequest, type ConnectionState, type ConnectionStep } from '../shared/connections.ts'
+import { connectionKeys, type Account, type Member, type Connection, type ConnectionIssue, type ConnectionRequest, type ConnectionState, type ConnectionStep } from '../shared/connections.ts'
 import { JOIN_TTL } from './join.ts'
 import { LOGIN_TTL } from './claude-login.ts'
 
 type Pair = { line: string; open(): boolean; revoke(): void }
 type Show = (step: ConnectionStep) => void
 export interface ConnectionDrivers {
+  members?(): Member[]
   pair(): Promise<Pair | 'address' | 'ssh'>
   allowed(tool: Account): boolean
   installed(tool: Account): boolean
@@ -121,7 +122,9 @@ interface Entry {
 // No submitted value goes in a snapshot, receipt, chat, or persisted job.
 export class Connections {
   private entries = new Map<string, Entry>()
+  private members?: () => Member[]
   constructor(d: ConnectionDrivers) {
+    this.members = d.members
     const register = (id: string, connector: Connector) => this.entries.set(id, { connector, state: idle })
     for (const id of ['claude', 'codex', 'github'] as const) register(id, account(d, id))
     register('machine', machine(d))
@@ -142,15 +145,23 @@ export class Connections {
   private view(id: string, e: Entry, owner: string): Connection {
     if (e.state.status === 'connecting' && e.state.step.kind === 'pair' && !e.connector.current?.()) this.finish(e, idle)
     if (e.run && e.run.owner !== owner) return { id, ...broken('busy'), action: 'check' }
+    if (e.checking) return { id, status: 'connecting', step: { kind: 'checking' }, action: 'check' }
     const action = { disconnected: 'connect', broken: 'retry', connected: 'check', connecting: 'cancel' } as const
-    return { id, ...e.state, action: action[e.state.status] }
+    return { id, ...(id === 'machine' && this.members ? { members: this.members() } : {}), ...e.state, action: action[e.state.status] }
   }
 
   async list(owner: string): Promise<Connection[]> {
-    return Promise.all([...this.entries].map(async ([id, e]) => {
-      if (!e.run && (!e.checked || Date.now() - e.checked > 60_000)) await this.check(e)
-      return this.view(id, e, owner)
-    }))
+    // A provider can take seconds to answer. Keep pairing and unrelated rows usable meanwhile.
+    const checks = [...this.entries.values()].filter(e => !e.run && (!e.checked || Date.now() - e.checked > 60_000))
+    if (checks.length) {
+      let timer: NodeJS.Timeout | undefined
+      await Promise.race([
+        Promise.all(checks.map(e => this.check(e))),
+        new Promise<void>(resolve => { timer = setTimeout(resolve, 200) }),
+      ])
+      clearTimeout(timer)
+    }
+    return [...this.entries].map(([id, e]) => this.view(id, e, owner))
   }
 
   private check(e: Entry) {

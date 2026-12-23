@@ -23,6 +23,8 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import type { Message, Tool, Win } from '../shared/api.ts'
+import { configValue as savedValue } from './your-factory.ts'
+import type { Member } from '../shared/connections.ts'
 import { Connections } from './connections.ts'
 import { deviceLogin } from './device-login.ts'
 import { preferredTool, refreshCodexStatus, providerStatus, providerReady, codexLogged, codexRefused } from './provider.ts'
@@ -52,7 +54,7 @@ import { Imap } from './imap.ts'
 import { mailBridgeOn, mailConfig } from './mailbridge.ts'
 import type { Memory } from './memory.ts'
 import { quotas } from './usage.ts'
-import type { Join } from './join.ts'
+import { JOIN_TTL, type Join } from './join.ts'
 import { isTunnelUrl } from './tunnel-link.ts'
 import { backfillMarker } from './weevbook/backfill.ts'
 import { giveConsent, readConsent, type Consent } from './weevbook/consent.ts'
@@ -200,6 +202,7 @@ export interface SetupDeps {
 }
 
 interface Persisted {
+  members?: (Member & { at: number })[]
   log: Message[]
   device?: Device
   /** Quand chaque brique, astuce ou geste a été proposé par weevboss (ou weevilsd en son nom). */
@@ -508,7 +511,7 @@ export function writeConfig(changes: Record<string, string>) {
 }
 
 /** What weevils' own config file holds under a name ('' when nothing). */
-const configValue = (name: string): string => new RegExp(`^\\s*${name}\\s*=\\s*(\\S.*)$`, 'm').exec(read(CONFIG_FILE))?.[1].trim() ?? ''
+const configValue = (name: string): string => savedValue(CONFIG_FILE, name) ?? ''
 
 // ---------------------------------------------------------------- gestes et astuces (pour weevboss)
 
@@ -806,7 +809,7 @@ export class Setup {
     this.p = (() => {
       try {
         const raw = JSON.parse(fs.readFileSync(FILE, 'utf8')) as Partial<Persisted>
-        return { log: settleLinks(dropRepeats((raw.log ?? []).filter((m) => !m.id.startsWith('demo-'))), (name) => tr(M).linkDown(name)), marks: raw.marks ?? {}, bossSeenAt: raw.bossSeenAt ?? 0, device: raw.device, welcomed: raw.welcomed, claudeLogged: raw.claudeLogged, codexWaiting: raw.codexWaiting, codexProven: raw.codexProven, githubLogged: raw.githubLogged, pending: raw.pending, memorySeen: raw.memorySeen, firstRun: raw.firstRun, joining: raw.joining, hidden: raw.hidden, guestTurns: raw.guestTurns, onboard: raw.onboard, remoteLogins: raw.remoteLogins }
+        return { log: settleLinks(dropRepeats((raw.log ?? []).filter((m) => !m.id.startsWith('demo-'))), (name) => tr(M).linkDown(name)), marks: raw.marks ?? {}, bossSeenAt: raw.bossSeenAt ?? 0, device: raw.device, welcomed: raw.welcomed, members: raw.members, claudeLogged: raw.claudeLogged, codexWaiting: raw.codexWaiting, codexProven: raw.codexProven, githubLogged: raw.githubLogged, pending: raw.pending, memorySeen: raw.memorySeen, firstRun: raw.firstRun, joining: raw.joining, hidden: raw.hidden, guestTurns: raw.guestTurns, onboard: raw.onboard, remoteLogins: raw.remoteLogins }
       } catch {
         return { log: [], marks: {}, bossSeenAt: 0 }
       }
@@ -1245,9 +1248,18 @@ export class Setup {
     return typeof pair === 'string' ? null : pasteLines('join', s.url, pair.code, extra)
   }
 
+  member(id: string, status: Member['status']) {
+    this.p.members = [...(this.p.members ?? []).filter(m => m.id !== id), { id, status, at: Date.now() }]
+    this.save()
+    this.deps.bump()
+  }
+
   // The app signs in without a thread, a test prompt, or an agent handoff. Consent takes
   // effect only after a successful check. Adding another account leaves the preferred one alone.
   readonly connections = new Connections({
+    members: () => (this.p.members ?? []).map(({ id, status, at }) => ({
+      id, status: status === 'installing' && Date.now() - at > JOIN_TTL ? 'failed' : status,
+    })),
     pair: async () => {
       const s = await this.detect()
       const pair = await this.invite(s)
@@ -1260,8 +1272,7 @@ export class Setup {
     check: async tool => {
       if (tool === 'github') return (await github(true)).logged
       if (tool === 'codex') return await refreshCodexStatus() && codexLogged()
-      await refreshClaudeStatus(true)
-      return providerStatus(tool).logged
+      return await refreshClaudeStatus(true) && providerStatus(tool).logged
     },
     accept: tool => {
       if (tool === 'github') {

@@ -57,8 +57,8 @@ export function refreshCodexStatus(): Promise<boolean> {
   execFile(bin, ['login', 'status'], { timeout: 8000, env, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
    const said = `${stdout ?? ''}\n${stderr ?? ''}`
    const timedOut = !!err && ((err as NodeJS.ErrnoException & { killed?: boolean }).killed || (err as NodeJS.ErrnoException).code === 'ETIMEDOUT')
-   // A check that timed out says nothing: the last answer stands.
-   if (timedOut) return resolve(codexCheck?.ok ?? false)
+   // Keep the cache on timeout, but never certify a new connection from an older answer.
+   if (timedOut) return resolve(false)
    const ok = !err && !/not logged in/i.test(said)
    if (gen === codexGen) codexCheck = { stamp: at, ok, at: Date.now() }
    resolve(ok)

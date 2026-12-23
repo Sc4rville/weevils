@@ -39,6 +39,18 @@ it('never adopts a subscription on discovery, and accepts a verified local sign-
   expect(d.accept).toHaveBeenCalledWith('claude')
 })
 
+it('leaves pairing and other accounts available during a slow provider check', async () => {
+  vi.useFakeTimers()
+  const done = deferred<boolean>()
+  const { read, registry } = setup({ check: () => done.promise })
+  const all = registry.list('phone')
+  await vi.advanceTimersByTimeAsync(201)
+  expect(await all).toContainEqual({ id: 'github', status: 'connecting', step: { kind: 'checking' }, action: 'check' })
+  expect(await all).toContainEqual({ id: 'machine', status: 'disconnected', action: 'connect' })
+  done.resolve(true)
+  expect(await read('github')).toMatchObject({ status: 'connected' })
+})
+
 it('installs once, shares a challenge across reloads, isolates devices, and checks after approval', async () => {
   const done = deferred<boolean>()
   let logged = false

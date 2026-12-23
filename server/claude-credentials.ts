@@ -194,7 +194,7 @@ const STATUS_TTL = 30_000
 let call: StatusCall = realCall
 /** The last real answer of Claude Code (null: none yet), and when it was last asked. */
 let status: { at: number; v: AuthStatus | 'old' | null } | null = null
-let asking: Promise<void> | null = null
+let asking: Promise<boolean> | null = null
 interface Refusal { file: string; sig: string | null }
 /** The login a turn was refused with: the credentials file as it was, and Claude Code's answer then (or the first one after). */
 let refused: Refusal | null = null
@@ -216,12 +216,14 @@ export function setClaudeStatusCall(c?: StatusCall, file?: string): void {
 
 /** Asks Claude Code again when its last answer is over 30 s old (force: now). Never rejects. A failed call never
  *  replaces a real answer: what Claude Code last said stays, asked again 30 s later. */
-export function refreshClaudeStatus(force = false, now = Date.now()): Promise<void> {
-  if (!force && status && now - status.at < STATUS_TTL) return Promise.resolve()
+export function refreshClaudeStatus(force = false, now = Date.now()): Promise<boolean> {
+  if (!force && status && now - status.at < STATUS_TTL) return Promise.resolve(!!answer()?.logged)
   return (asking ??= call()
     .catch(() => null)
     .then((v) => {
       status = { at: now, v: v ?? status?.v ?? null }
+      // A caller verifying a new connection needs this call’s answer, even when the cache survives.
+      return !!v && v !== 'old' && v.logged
     })
     .finally(() => {
       asking = null

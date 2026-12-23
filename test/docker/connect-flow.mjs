@@ -1,6 +1,6 @@
 // A blank weevils, end to end, the way a newcomer goes through its first minute (reported 2026-12-05: a fresh Mac
 // greeted the person with « Claude ✓ already connected… ChatGPT too ✓ » and step counters). A computer opens the app
-// (that starts the welcome), the phone-sized view is captured, then the person taps « Connect <engine> » in the thread
+// (that starts the welcome), the phone-sized view is captured, then the person taps « Connect <engine> » in Connections
 // and the result is captured again. Fails (exit 1) on any « connected » before the tap, a step counter, a « weevboss »
 // name over its own replies, or relay/resume words in the first screens.
 //
@@ -67,20 +67,6 @@ async function open(kind) {
 }
 const snap = (page) => page.evaluate(async () => (await fetch('/api/snapshot', { credentials: 'same-origin' })).json())
 const thread = async (page) => ((await snap(page)).main ?? []).map((m) => `[${m.role}] ${m.text ?? ''}`)
-/** Until nothing new comes for `quiet` seconds (or `secs` are up). */
-async function settle(page, secs = 60, quiet = 8) {
-  let last = -1
-  let still = 0
-  for (let i = 0; i < secs; i++) {
-    await sleep(1000)
-    const n = (await thread(page).catch(() => [])).length
-    if (n > 0 && n === last) still++
-    else still = 0
-    last = n
-    if (still >= quiet) break
-  }
-}
-
 const problems = []
 const check = (what, text, re) => {
   const m = re.exec(text)
@@ -88,7 +74,7 @@ const check = (what, text, re) => {
 }
 
 const pc = await open('pc')
-await settle(pc)
+await pc.getByText('Connect Claude', { exact: true }).first().waitFor({ timeout: 30_000 })
 const before = (await thread(pc)).join('\n\n')
 const s0 = await snap(pc)
 check('connected before the tap', before, /already connected|is connected|connected ✓|too ✓|déjà connecté/i)
@@ -111,7 +97,12 @@ if (pick !== 'none') {
   const label = pick === 'chatgpt' ? 'Connect Codex' : 'Connect Claude'
   const link = phone.getByText(label, { exact: true }).first()
   await link.click({ timeout: 15_000 })
-  await settle(pc, 90, 10)
+  await phone.waitForFunction(async id => {
+    const row = (await (await fetch('/api/connections')).json()).find(r => r.id === id)
+    return row && (row.status === 'connected' || row.status === 'broken' || ['device', 'oauth'].includes(row.step?.kind))
+  }, pick === 'chatgpt' ? 'codex' : 'claude', { timeout: 90_000 })
+  const challenge = phone.locator('.connection-step')
+  if (await challenge.count()) await phone.addStyleTag({ content: '.connection-step { visibility: hidden !important }' })
   after = (await thread(pc)).join('\n\n')
   s1 = await snap(pc)
   await sleep(3000)
@@ -121,7 +112,7 @@ if (pick !== 'none') {
   check('relay or resume words after the tap', after, /relay|relais|takes over|prend le relais/i)
 }
 fs.writeFileSync(path.join(out, 'thread.txt'), after + '\n')
-const report = { pick, problems, before: { engines: s0.engines ?? [], bossEngine: s0.bossEngine ?? null, ready: s0.setup?.ready ?? null }, after: { engines: s1.engines ?? [], bossEngine: s1.bossEngine ?? null, ready: s1.setup?.ready ?? null, connected: /is connected/.test(after) } }
+const report = { pick, problems, before: { engines: s0.engines ?? [], bossEngine: s0.bossEngine ?? null, ready: s0.setup?.ready ?? null }, after: { engines: s1.engines ?? [], bossEngine: s1.bossEngine ?? null, ready: s1.setup?.ready ?? null, connected: !!s1.setup?.[pick === 'chatgpt' ? 'codex' : 'claude'] } }
 fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n')
 console.log(JSON.stringify(report, null, 2))
 await browser.close()

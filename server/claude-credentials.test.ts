@@ -331,7 +331,7 @@ describe('claudeLoggedIn asks Claude Code itself', () => {
     await refreshClaudeStatus(true, T0 + 62_000)
     expect(claudeLoggedIn('darwin', () => true, T0 + 62_000)).toBe(true)
     answer = null
-    await refreshClaudeStatus(true, T0 + 93_000)
+    expect(await refreshClaudeStatus(true, T0 + 93_000)).toBe(false)
     expect(claudeLoggedIn('darwin', () => true, T0 + 93_000)).toBe(true)
   })
 

@@ -64,10 +64,21 @@ main() {
   [ -d "$conf" ] || { mkdir -p "$conf" && chmod 700 "$conf"; }
   [ -f "$conf/vault-deploy" ] || ssh-keygen -q -t ed25519 -N '' -C weevils-vault -f "$conf/vault-deploy" </dev/null
   name=$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo computer)
-  reply=$(curl -fsS --data-urlencode "id=$name" --data-urlencode "key=$(cat "$key.pub")" --data-urlencode "vault=$(cat "$conf/vault-deploy.pub")" "$base/api/join/$code" </dev/null) || {
-    say "Impossible de rejoindre cette machine. Copie une nouvelle commande dans Réglages → Connexions." "Couldn’t join this machine. Copy a new command from Settings → Connections." # i18n-ignore
-    exit 1
-  }
+  # Keep the one-time response in memory. Report an unavailable vault separately
+  # from a spent invitation, without echoing any credentials in the response.
+  reply=$(curl -sS -w '\n%{http_code}' --data-urlencode "id=$name" --data-urlencode "key=$(cat "$key.pub")" --data-urlencode "vault=$(cat "$conf/vault-deploy.pub")" "$base/api/join/$code" </dev/null) || reply=''
+  case "${reply##*$'\n'}" in
+    200) reply=${reply%$'\n'*} ;;
+    404)
+      say "Ce code a expiré ou a déjà servi. Copie une nouvelle commande dans Réglages → Connexions." "This code has expired or was already used. Copy a new command from Settings → Connections." # i18n-ignore
+      exit 1 ;;
+    503)
+      say "Le coffre est indisponible. Vérifie la connexion GitHub puis copie une nouvelle commande dans Réglages → Connexions." "The vault is unavailable. Check GitHub access, then copy a new command from Settings → Connections." # i18n-ignore
+      exit 1 ;;
+    *)
+      say "Impossible de rejoindre cette machine. Copie une nouvelle commande dans Réglages → Connexions." "Couldn’t join this machine. Copy a new command from Settings → Connections." # i18n-ignore
+      exit 1 ;;
+  esac
   field() { sed -n "s/^$1=//p" <<<"$reply" | head -1; }
   local id port target alias lang user host
   id=$(field id); port=$(field port); target=$(field target); alias=$(field alias); lang=$(field lang)

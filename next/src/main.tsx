@@ -111,6 +111,9 @@ function draggedRight(el: Element | null | undefined): number {
 }
 /** The star band: as thin as the menu button, the rows of stars packed into it, the rest for the conversation. */
 const SKY = 38
+/** The rail under the menu (side talk « + », its shrunk strokes) starts this far under the slim top band: where it sat
+ *  under the 52 px band (bc656162 slimmed the band to 38 px and the rail, still 2 px under it, came up against it). */
+const RAIL_GAP = 16
 
 /** The theme: one for every device and address of this weevils (POST /api/theme, carried back by the snapshot), the
  *  same as the classic app's; kept on the device too, for the first paint. A pick holds for 4 s against an older
@@ -688,7 +691,7 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
       {/* Under the menu (docs/next-interaction.md « follow, find, talk aside »): a new side talk, then a thin stroke of
           colour per side talk shrunk out of the way, down the left edge. weevboss's thread only. */}
       {top !== 'foryou' && (
-        <div className="nx-rail" style={{ top: strip + SKY + skyT + 2 }}>
+        <div className="nx-rail" style={{ top: strip + SKY + skyT + RAIL_GAP }}>
           {talksHere && sideTalks.length < MAX_TALKS && <button className="nx-rail-btn" aria-label={tt.newSide} title={tt.newSide} onClick={() => startTalk()}><Icon name="aside" /></button>}
           <WideToggle className="nx-rail-btn" />
           {snap.devil?.enabled && (

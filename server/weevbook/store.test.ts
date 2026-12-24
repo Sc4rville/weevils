@@ -78,6 +78,15 @@ describe('the local weevbook', () => {
     expect(git(b, 'log', '-1', '--format=%B', 'refs/heads/main')).toContain(`${T} Dark mode`)
   })
 
+  it('keeps the full compose message when it exceeds the command argument limit', async () => {
+    const b = await book()
+    const title = 'a'.repeat(150_000) + ' last'
+    await b.append(T, { events: [...start(), titled(title)] })
+    await b.commitThread(T, 'restored')
+    await b.compose()
+    expect(git(b, 'log', '-1', '--format=%B', 'refs/heads/main')).toContain(`${T} ${title}`)
+  })
+
   it('keeps an event the journal refuses in a note, never drops it', async () => {
     const b = await book()
     const r = await b.append(T, { events: [...start(), said('one'), { id: id(), at: at(2), leg: 'L1', type: 'turn', turn: 1, state: 'done' }] })

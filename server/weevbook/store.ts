@@ -929,7 +929,8 @@ export async function composeMain(gitDir: string, machine: string): Promise<{ co
   }
   const added = index.filter((t) => before.get(t.thread) !== t.commit)
   const message = [`compose · ${machine} · ${added.length} thread${added.length === 1 ? '' : 's'}`, '', ...added.map((t) => `${t.commit.slice(0, 12)} ${t.thread} ${t.title}`)].join('\n') // i18n-ignore: commit message
-  const commit = (await git(gitDir, ['commit-tree', tree, ...(old ? ['-p', old] : []), '-m', message], { env: authorEnv(machine) })).trim()
+  // A full restore can list thousands of threads, exceeding the OS limit for one argument.
+  const commit = (await git(gitDir, ['commit-tree', tree, ...(old ? ['-p', old] : [])], { env: authorEnv(machine), input: message + '\n' })).trim()
   await git(gitDir, ['update-ref', 'refs/heads/main', commit, old ?? ''])
   return { commit, indexJson }
 }

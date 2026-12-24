@@ -44,7 +44,7 @@ main() {
     local elevate=''
     if [ "$(id -u)" != 0 ]; then
       if ! sudo -n true 2>/dev/null; then
-        say "Linux peut demander ton mot de passe une fois maintenant pour installer les outils." "Linux may ask for your password once now to install the tools."
+        say "Linux peut demander ton mot de passe une fois maintenant pour installer les outils." "Linux may ask for your password once now to install the tools." # i18n-ignore: both languages above
         sudo -v </dev/tty
       fi
       export WEEVILS_JOIN_AUTHORIZED=1

@@ -27,6 +27,9 @@ if (process.argv[2] === 'init') {
   git('-C','projects/example','-c','user.name=example','-c','user.email=user@example.com','commit','-m','initial')
 } else {
   if (path.resolve(process.env.HOME) !== root) throw new Error('fixture home required')
+  // The host initialized the empty Git remote before the Ubuntu image had git.
+  // Its mount point inside the test container can be different.
+  fs.writeFileSync(path.join(conf,'vault.json'), JSON.stringify({remote}))
   const relay = startLinkRelay({ domain:'example.test', port:0, dataFile:path.join(root,'relay.json') })
   const port = await relay.ready
   const url = 'http://127.0.0.1:' + port

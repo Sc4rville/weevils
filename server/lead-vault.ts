@@ -57,7 +57,7 @@ export class VaultWitness {
     }
     return { state, uploaded }
   }
-  async publish(old: Ticket | null, holder: string, state: string, take = false, uploaded = false): Promise<Ticket> {
+  async publish(old: Ticket | null, holder: string, state: string, take = false, uploaded = false, initial = false): Promise<Ticket> {
     const { remote, staging, key } = this.o
     if (!oid(state) || (old && !oid(old.tip))) throw new Error('invalid_tip')
     // Carry the encrypted project list with the lease. Followers can discover new
@@ -70,7 +70,7 @@ export class VaultWitness {
     const changed = old?.state !== state
     // Remember the exact first encrypted commit before sending it. If the reply is
     // lost, only this install can resume its own unfinished first publication.
-    if ((!old && take) || old?.asked === 0 && !take && old.term === 1) await git(staging, ['update-ref', 'refs/local/initial', tip])
+    if (initial) await git(staging, ['update-ref', 'refs/local/initial/' + tip, tip])
     const asked = Date.now()
     await git(staging, [...push, '--atomic', '--force-with-lease=' + LEASE + ':' + (old?.tip ?? ''),
       ...(changed ? ['--force-with-lease=' + STATE + ':' + (old?.state ?? '')] : []),
@@ -91,10 +91,10 @@ export class VaultWitness {
     if (await this.heads()) {
       first = await this.read(true)
       if (first.term !== 1 || first.holder !== me ||
-          first.tip !== await text(this.o.staging, ['rev-parse', 'refs/local/initial'])) throw new Error('fleet_exists')
+          first.tip !== await text(this.o.staging, ['rev-parse', 'refs/local/initial/' + first.tip])) throw new Error('fleet_exists')
     } else {
       const { state, uploaded } = await this.prepare()
-      first = await this.publish(null, me, state, true, uploaded)
+      first = await this.publish(null, me, state, true, uploaded, true)
       if ((await this.read(true)).tip !== first.tip) throw new Error('lease_changed')
     }
     return first
@@ -126,7 +126,7 @@ export function firstMember(me: string, persist: (changes: Record<string, string
       // Refresh even after a slow upload or an interrupted first attempt. CAS
       // fences the original machine before we enable elections across restarts.
       const vault = new VaultWitness(location())
-      const ticket = await vault.publish({ ...first, asked: 0 }, me, first.state)
+      const ticket = await vault.publish(first, me, first.state, false, false, true)
       if (Date.now() >= ticket.asked + LEASE_MS - MARGIN_MS) throw new Error('lease_ended')
       persist({ WEEVILS_LEAD_VAULT: '1', WEEVILS_LEAD: '1', WEEVILS_WEEVBOOK_HUB: '0' })
       active = start(ticket)

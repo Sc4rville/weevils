@@ -14,6 +14,8 @@
 # The first run builds a small image from bash:3.2 (adds curl, nodejs and ssh-keygen with apk: needs the network once).
 # Not checked here, only on a real Mac (get/e2e-mac.mjs): Homebrew, launchd, sudo, LibreSSL, BSD tools themselves.
 set -euo pipefail
+# Exercise a real terminal unless the scenario itself requests an agent.
+unset CODEX_THREAD_ID CODEX_SANDBOX CLAUDECODE
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d /tmp/wvget-mac.XXXXXX)
 image=weevils-get-mactest:2 code=SECRET-CODE-123 turl=https://fake-mac-link.trycloudflare.com
@@ -268,12 +270,12 @@ echo "install.sh \$* [GIT_TERMINAL_PROMPT=\${GIT_TERMINAL_PROMPT:-}]" >>"\$WVT/s
 url='' prev=''
 for a in "\$@"; do [ "\$prev" != --url ] || url=\$a; prev=\$a; done
 step() { printf '\n %s \n' "\$1"; sleep 0.4; }
-step 'checking the system'; echo '  · run by an AI agent'; echo '  ✓ git, curl, tmux 3.5a, jq, python3'
+step 'the tools weevils needs'; echo '  · run by an AI agent'; echo '  ✓ git, curl, tmux 3.5a, jq, python3'
 step 'getting weevils'; echo "  ✓ \$PWD (abc1234 2026-11-13)"
 step 'your settings'; echo '  · name: Test'
-step 'dependencies and app build'
-step 'weevilsd service'
-printf '\n waiting for weevilsd \n'
+step 'getting it ready'
+step 'the background service'
+printf '\n starting weevils \n'
 if [ -n "\$url" ]; then mode=public; else mode=local url=http://localhost:4179; fi
 # The login link goes to a file of the user's alone, never to this log (~/weevils-install.log).
 f=\$HOME/.local/share/weevils/login-link
@@ -379,7 +381,7 @@ echo "— a Mac with Homebrew, no session on its screen (SSH), and nothing that 
 run bare tty
 is 'the script still ends well, the page sees it done at the tunnel address, without a link' "$rc $(val state) $(val url) [$(val link)]" "0 done $turl []"
 before 'Node was tried, then openssl' '^install.sh .* --no-update' '^openssl base64'
-check 'the terminal says so and shows the link' "grep -q 'the setup page could not receive it' '$w/out' && grep -q '^  $turl/#k=$code' '$w/out'"
+check 'the terminal says so and shows the link' "grep -q 'the page could not receive it' '$w/out' && grep -q '^  $turl/#k=$code' '$w/out'"
 check 'no password asked, Homebrew not installed again' "! grep -q -e '^sudo' -e '^homebrew installed' '$w/state/calls'"
 before 'an earlier background link is stopped, then a new one starts without launchd' '^pkill -u [0-9]* -f cloudflared tunnel' '^cloudflared tunnel --no-autoupdate --url http://127.0.0.1:4179$'
 check 'no agent loaded, no agent file left' "! grep -q '^launchctl bootstrap' '$w/state/calls' && [ ! -e '$w/Mac&home/Library/LaunchAgents/com.github.sc4rville.weevils-link.plist' ]"

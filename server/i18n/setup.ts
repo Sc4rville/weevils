@@ -71,6 +71,7 @@ export default defineMessages({
     reachDns: (domain: string, ip: string, seen: string): string =>
       `« ${domain} » ne pointe pas encore sur cette machine (${seen ? `il pointe sur ${seen}` : 'il ne pointe nulle part'}). Chez ton fournisseur de domaine, ajoute un enregistrement A « ${domain} » vers ${ip}, attends quelques minutes, puis réessaie :`,
     reachDomainDo: (domain: string): string => `Passe-moi en https sur ${domain}.`,
+    reachRelayDo: 'Je vais vérifier le lien HTTPS du relais weevils. Ton code protège l’accès.',
     reachTailscaleDo: 'Rends-moi joignable de partout avec Tailscale.',
     // Sur un Mac : pas de champ, weevboss s'y met dès le tap.
     reachMacGo: 'Je m’y mets, et je te dis ce qu’il y a à faire de ton côté.',
@@ -370,6 +371,7 @@ export default defineMessages({
     reachDns: (domain: string, ip: string, seen: string): string =>
       `“${domain}” doesn’t point at this machine yet (${seen ? `it points at ${seen}` : 'it points nowhere'}). At your domain provider, add an A record “${domain}” to ${ip}, wait a few minutes, then try again:`,
     reachDomainDo: (domain: string): string => `Switch me to https on ${domain}.`,
+    reachRelayDo: 'I’ll check the weevils relay link. Your access code protects it.',
     reachTailscaleDo: 'Make me reachable from anywhere with Tailscale.',
     reachMacGo: 'I’m on it, and I’ll tell you what there is to do on your side.',
     reachMacDomain: (domain: string): string => `On a Mac I can’t set myself up on a domain name (“${domain}”). The way that works here is Tailscale:`,

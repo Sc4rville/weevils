@@ -300,22 +300,21 @@ describe('what weevboss is handed on a Mac', async () => {
       machine: { kind: mac ? 'laptop' : 'vps', mac, os: mac ? 'macOS 15.1' : 'Ubuntu 24.04', cpus: 8, ramGb: 16, uptimeDays: 1, alwaysOn: !mac, host: 'box', user: 'me', sshTarget: 'me@box', agents: 12, others: [], othersAlwaysOn: false },
       reach: 'local', port: 4179, clone: '~/weevils', sudo: mac ? 'password' : 'yes', pkg: mac ? 'brew' : 'apt',
     }) as any
-  it('reach: the Tailscale app and its own command, a link when it is missing, then install.sh --url; never sudo, the Linux script or a domain', () => {
+  it('reach: the Tailscale app and its own command, the relay when it is missing, then install.sh --tailscale; never sudo, the Linux script or a domain', () => {
     for (const domain of ['', 'weevils.example.com']) {
       const b = reachBrief(state(true), domain)
       expect(b).not.toMatch(/\bsudo\b|tailscale\.com\/install\.sh|--domain|Caddy|systemctl|WEEVILS_PUBLIC_URL/)
       expect(b).toContain('/Applications/Tailscale.app/Contents/MacOS/Tailscale')
-      expect(b).toContain('https://tailscale.com/download/mac')
-      expect(b).toContain('serve --bg 4179`')
-      expect(b).toContain('`~/weevils/install.sh --agent --url https://')
+      expect(b).toContain('weevils address claim')
+      expect(b).toContain('`~/weevils/install.sh --agent --tailscale')
       expect(b).toContain('never ask the user to type one')
       expect(b).toContain('[[setup:phone]]')
     }
   })
-  it('reach on Linux: as before', () => {
-    expect(reachBrief(state(false), '')).toContain('`sudo tailscale serve --bg 4179`')
-    expect(reachBrief(state(false), '')).toContain('https://tailscale.com/install.sh')
-    expect(reachBrief(state(false), 'weevils.example.com')).toContain('`~/weevils/install.sh --yes --domain weevils.example.com`')
+  it('uses an existing operator or offers the relay without elevation', () => {
+    expect(reachBrief(state(false), '')).not.toMatch(/sudo|pkexec|install[.]sh [^-]/)
+    expect(reachBrief(state(false), '')).toContain('weevils address claim')
+    expect(reachBrief(state(false), 'weevils.example.com')).toContain('`~/weevils/install.sh --agent --domain weevils.example.com`')
   })
   it('plugging a VPS from a Mac: weevils-service, never systemctl or admin rights, nothing ssh-ing back into the Mac', () => {
     const o = { target: 'root@203.0.113.7', user: 'root', host: '203.0.113.7', port: 22, provider: 'Hetzner', about: 'Ubuntu 24.04' }

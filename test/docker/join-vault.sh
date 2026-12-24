@@ -24,3 +24,4 @@ docker exec -w /copy/source "weevils-copy-$name" bash -c '
   for x in git ssh tmux gh claude node codex; do if command -v "$x"; then exit 1; fi; done
   unset WEEVILS_MACHINE WEEVILS_ORCHESTRATOR WEEVILS_HOST WEEVILS_PORT WEEVILS_HOOK_PORT
   exec bash test/fleet/paste.sh /copy/fixture /opt/fixture-node'
+docker exec -t -w /copy/source "weevils-copy-$name" /bin/bash test/fleet/phone.sh

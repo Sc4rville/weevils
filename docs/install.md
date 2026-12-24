@@ -78,7 +78,7 @@ Or ask your AI agent: paste `install https://github.com/Sc4rville/weevils` into 
    Caddy and says so; have it forward to weevils' port and run again with `--url`. From the setup page, such a server
    gets its own secure link instead, as a computer does.
 9. Prints the address, the access code and the login link (`…/#k=<code>`), with its QR code when a phone can open
-   it (`--domain`, `--url`, `--lan`, or a `WEEVILS_PUBLIC_URL`). Without any of them, it lists the ways in instead
+   it (by default through the weevils relay). If the machine is still local, it lists the ways in instead
    (below). It ends on what is already there (your Claude Code projects of the last 3 days, or your repos in
    `~/projects`) and the first thing to try in the app.
 10. Writes the hand-off file `~/.local/share/weevils/install.json` (see below), read by weevboss (`weevils setup`)
@@ -113,6 +113,9 @@ folder; anywhere else it shows in the app like any other question.
 | `--domain <host>` | HTTPS through Caddy; the domain must point to the machine, ports 80/443 open. Linux only |
 | `--ask-permissions`, `--no-ask-permissions` | agents ask before acting, or work on their own (the default); the app switches it any time ([Permissions](#permissions)) |
 | `--url <https://…>` | the address the phone opens when something else serves HTTPS in front (`tailscale serve`, your own proxy to 127.0.0.1:4179); sets `WEEVILS_PUBLIC_URL` |
+| `--tailscale` | Use private HTTPS through an already connected Tailscale app. The phone must join the same network. |
+| `--funnel` | Explicitly publish HTTPS through Tailscale Funnel. Anyone can reach the sign-in screen. |
+| `--no-link` | Skip automatic relay setup. |
 | `--lan` | listen on every interface (`WEEVILS_HOST=0.0.0.0`) for a phone on the same home network, plain http |
 | `--port <n>` | port of weevilsd on 127.0.0.1 (default 4179); a re-run moves the Caddy site too |
 | `--dir <path>` | install directory when piped from curl (default `~/weevils`) |
@@ -129,13 +132,19 @@ runs nothing.
 
 ## Reaching it from the phone
 
-Without `--domain`, weevilsd listens on 127.0.0.1 only, and the end screen shows no QR code (`http://localhost` on
-a phone is the phone itself). The ways in:
+A new install claims an HTTPS address like `https://<name>.tryweevils.scarville.tech` through the weevils relay.
+It makes an outbound connection, keeps the service on loopback and requires weevils sign-in.
+The phone needs no VPN. Setting up this link needs no administrator password. In vault mode the next
+leader reconnects the same address with the credentials restored from the encrypted snapshot.
+A local installation can request this route with `weevils address claim`.
 
-- **A domain** pointing to the machine: `./install.sh --domain <host>` (HTTPS, recommended on a server; Linux only).
-- **Tailscale**, with the phone and the machine on the same tailnet: `sudo tailscale serve --bg 4179` (no `sudo` on a
-  Mac), then `./install.sh --url https://<machine>.<tailnet>.ts.net` (the address it prints): the end screen then
-  shows that link with its QR code, and notifications use it.
+- **A domain** pointing to the machine works with `./install.sh --domain <host>` (Caddy on Linux).
+- **Private Tailscale Serve** works with `./install.sh --tailscale` after signing in to Tailscale.
+  Choose `--funnel` only for public access. Both options leave occupied listeners intact and check the
+  actual loopback target and visibility. On Linux, setup grants the current login control of Tailscale
+  in the same authorization used for packages. This account can manage the whole Tailscale client.
+  Only the interactive installer can replace a different operator. Routine failover never runs sudo.
+  Background installs cannot prompt and leave an existing operator in place.
 - **The same home network**: `./install.sh --lan` (`WEEVILS_HOST=0.0.0.0`). The end screen shows the machine's
   address and a QR code. It is plain http: never on a VPS (the access code would travel in clear; the installer
   warns when the address is not a private one), and the phone allows neither the microphone nor notifications
@@ -175,10 +184,11 @@ The same command works on a Mac, Apple Silicon or Intel. What differs from Linux
 - **Over SSH.** With no session open on the Mac's screen there is nowhere to load a launchd agent: weevilsd runs as
   a background process until the next restart of the Mac, and the installer says so. Log in on the Mac's screen and
   run the installer again: launchd then starts it at every login.
-- **Phone access.** `--domain` is refused (it sets up Caddy, on Linux only); `--url` and `--lan` work. The simple way
-  is Tailscale: install [its app](https://tailscale.com/download/mac), sign in, then `tailscale serve --bg 4179`
-  (no sudo) and `./install.sh --url https://<mac>.<tailnet>.ts.net`. If your shell does not find `tailscale`, the
-  command is inside the app: `/Applications/Tailscale.app/Contents/MacOS/Tailscale`.
+- **Phone access.** The default relay works on Macs. For private access with an existing
+  [Tailscale app](https://tailscale.com/download/mac), use `--tailscale`. The app runs as the signed-in user.
+  First installing its [network extension](https://tailscale.com/docs/concepts/macos-sysext) can require Touch ID
+  or an administrator password. Switching the weevils leader does not install an extension.
+  A Mac accepts `--url` and `--lan`. Caddy setup with `--domain` is Linux only.
 - **Several machines.** A Mac can be the main machine or a `--secondary` one; its tunnel is a second launchd agent,
   `com.github.sc4rville.weevils-tunnel`.
 - **Uninstalling.** `./install.sh --uninstall` stops weevilsd and removes its launchd agents, with the rest listed

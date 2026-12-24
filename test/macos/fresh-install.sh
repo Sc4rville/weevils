@@ -23,6 +23,9 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 
+# Run the password regression with a simulated CLI before changing the runner's PATH.
+/bin/bash test/fleet/phone.sh || exit 1
+
 out=${WVCI_OUT:-${RUNNER_TEMP:-/tmp}/mac-install}
 minutes=${WVCI_MINUTES:-5}
 # An Intel Mac gets no ready-made Homebrew packages any more: tmux and its build tools (cmake…) are compiled there, over

@@ -57,6 +57,8 @@ umask 077; nohup sh -c 'curl -fsSL https://raw.githubusercontent.com/Sc4rville/w
   - The user gave you an `https://` address and you can't tell which? `curl -sI <address>`: if it already answers,
     even with an error like 502, something serves HTTPS there: `--url`. If the name points to this machine and
     nothing answers yet: `--domain`.
+  - `--tailscale` for an explicitly requested private link with Tailscale already connected. On Linux setup uses
+    the current login as operator. `--funnel` makes the sign-in screen public and requires an explicit request.
   - `--lan`: the user wants plain http on their home Wi-Fi. Never on a VPS.
   - none: fine, the usual case: a new install gets its own address for the phone (step 6).
   - On a Mac, never `--domain`: it sets up Caddy, on Linux only, and the installer refuses it. An address that
@@ -128,31 +130,14 @@ From `mode`:
 - `public`: done, the link works from anywhere. A new install gets this by default: with no domain, it takes its own
   address through the weevils relay (`https://<name>.tryweevils.scarville.tech`), behind the access code.
 - `lan`: works on the same Wi-Fi only (no microphone, no notifications over http).
-- `local`: the phone can't reach it yet (the relay was out of reach, `--no-link`, or an older install). In this order:
-  1. `tailscale_name` is set: run `sudo -n tailscale serve --bg <port>` (or `tailscale serve --bg <port>` if the user
-     is the Tailscale operator, and always on a Mac: no sudo there), then step 4 again with
-     `--url https://<tailscale_name>`. The phone needs the Tailscale app, logged in to the same account.
-  2. Otherwise (on a Mac: see below) ask the user exactly one plain question, and nothing else: "To open it on your
-     phone, weevils needs a way in: do you have a domain name pointing to this machine, or should I set up Tailscale
-     (free: a private link between your phone and this machine)?" Don't offer the other ways in printed by the
-     installer (home Wi-Fi, SSH tunnel): they are for people at a terminal. When the user answers, do the work
-     yourself:
-     - a domain: step 4 again with `--domain <host>` (HTTPS is set up for them).
-     - Tailscale: `curl -fsSL https://tailscale.com/install.sh | sh` and `sudo tailscale up` (both need sudo without
-       a password; otherwise this is a `retry`-style command for the user). `tailscale up` prints a login link: give
-       it to the user, wait until they say it's done, then do 1. If `tailscale serve` prints a link to enable HTTPS
-       on their tailnet, give them that link too.
-  3. Nobody to answer (a one-shot run): set nothing up, end with that question.
-
-  On a Mac (`os=macos`), 2 is different: there is no domain to offer, and Tailscale is an app the user installs.
-  - The app may be there without its command in the PATH: the installer finds it, and you call it as
-    `TAILSCALE_BE_CLI=1 /Applications/Tailscale.app/Contents/MacOS/Tailscale` in place of `tailscale`. If `tailscale status` succeeds, it is
-    signed in: do 1, and with an empty `tailscale_name`, give `--url` the `https://…ts.net` address that
-    `tailscale serve` prints.
-  - Otherwise the one question is: "To open it on your phone, weevils needs Tailscale (free: a private link between
-    your phone and this Mac). Can you install it from https://tailscale.com/download/mac and sign in?" A link, never
-    a command. Wait until they say it's done, then do 1 the same way. If `tailscale serve` prints a link to enable
-    HTTPS on their tailnet, give them that link too.
+- `local` means the phone cannot reach this computer yet. Respect a request for local-only or private access.
+  For a requested public phone link, try `weevils address claim` once if the automatic claim failed.
+  Verify the HTTPS address serves `/api/me` and use the updated sign-in link. The relay uses an outgoing
+  connection and needs no system password. Never install a VPN as an automatic fallback.
+  For an explicitly requested Tailscale route, use the matching installer option above. A Mac uses the
+  signed-in app with no sudo. Linux needs the Tailscale operator set at installation. Never request elevation
+  during normal operation or take over another account’s routes. If the private route is unavailable, ask
+  whether the user wants the weevils relay before switching to a public address.
 
 ## 7. The final message
 
@@ -174,7 +159,7 @@ language, short (about 6 lines plus the link), in this order:
    in the app, weevboss sets them up in about a minute (Claude, their phone, their conversations); then,
    when `projects` > 0, they can write to it, in the field at the top, "what are my projects up to?".
 
-With `mode=local`, 2 to 4 become the question from step 6 (on a Mac, the Mac one), then "once that's done, I'll give
+With `mode=local`, 2 to 4 become the phone access question from step 6 when relevant, then "once that's done, I'll give
 you the link for your phone"; still give the link, as one that already works in a browser on this machine, and
 keep 5 and 6.
 

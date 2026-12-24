@@ -739,28 +739,24 @@ export function machineBrief(o: { target: string; user: string; host: string; po
   ].filter(Boolean).join(' ')
 }
 
-/** Rendre weevils joignable de partout : un domaine vérifié, ou Tailscale. Sur un Mac : Tailscale seulement (install.sh
- * y refuse --domain), par son app, sans sudo. */
-export function reachBrief(s: SetupState, domain: string): string {
-  const never = 'Do every step yourself, never ask the user to type a command.'
-  if (s.machine.mac) return reachBriefMac(s)
-  if (domain)
-    return `Setup button: switch weevils to https on ${domain}, which already resolves to this machine. ${never} Run \`${s.clone}/install.sh --yes --domain ${domain}\` (it sets up Caddy and the certificate; sudo works here without a password), check that https://${domain}/api/me answers, then tell the user the new address and put the [[setup:phone]] chip so they get its sign-in code and link.`
-  return `Setup button: make weevils reachable from anywhere with Tailscale. ${never} Install Tailscale on this machine (https://tailscale.com/install.sh; sudo works here without a password), run \`sudo tailscale up\` in the background and give the user the sign-in link it prints, as a link. Once it is signed in, run \`sudo tailscale serve --bg ${s.port}\`, set WEEVILS_PUBLIC_URL in ~/.config/weevils/env to the https://….ts.net address it serves, and restart weevils (weevils-service restart). Then tell the user to install the Tailscale app on their phone with the same account, and put the [[setup:phone]] chip for the sign-in link.`
+/** No elevation in a running session. An explicit private route stays private. */
+function relayBrief(): string {
+  return 'Set up the weevils phone relay. Use `weevils address` to check for an existing address. If none exists, use `weevils address claim` once. Verify the HTTPS address serves /api/me and put the [[setup:phone]] chip in your reply. Never install a VPN, request a system password or ask the person to run a command.'
 }
 
-/** Tailscale sur un Mac : l'app (App Store ou tailscale.com), dont la commande marche sans sudo. Elle ne s'installe pas
- * sans son propriétaire (une extension réseau à autoriser, un compte) : un lien pour lui, jamais une commande. */
-function reachBriefMac(s: SetupState): string {
-  const app = '/Applications/Tailscale.app/Contents/MacOS/Tailscale'
+export function reachBrief(s: SetupState, domain: string): string {
+  const never = 'Do every step yourself, never ask the user to type a command.'
+  if (domain && !s.machine.mac && s.sudo === 'yes')
+    return `Setup button: switch weevils to https on ${domain}, which already resolves to this machine. ${never} Run \`${s.clone}/install.sh --agent --domain ${domain}\` (it sets up Caddy and the certificate), check that https://${domain}/api/me answers, then tell the user the new address and put the [[setup:phone]] chip so they get its sign-in code and link.`
+  if (domain && !s.machine.mac) return relayBrief()
   return [
-    'Setup button: make weevils reachable from anywhere with Tailscale, on this Mac. Run every command yourself, never ask the user to type one; nothing here needs admin rights or a password.',
-    `Find the Tailscale command, written <tailscale> below: \`tailscale\` in the PATH, else \`${app}\` (the app carries it).`,
-    'If neither exists, Tailscale is not installed and you cannot install it for them: give the user this link, as a link, https://tailscale.com/download/mac, ask them to install the app, open it and sign in, and to tell you when it is done. Stop there until they answer, then look again.',
-    'Run `<tailscale> status --json`: when BackendState is not "Running", ask the user to open the Tailscale app on the Mac and sign in (no command), and wait for them.',
-    `Once it is running, run \`<tailscale> serve --bg ${s.port}\`. If it prints a link to turn on HTTPS for their tailnet, give the user that link, wait until they say it is done, and run it again.`,
-    `Read this Mac's name in \`<tailscale> status --json\` (Self.DNSName, without the final dot), then run \`${s.clone}/install.sh --agent --url https://<that name>\` the way step 4 of ${s.clone}/AGENTS.md says (in the background, until its summary): it records the address and restarts weevils, so the app may drop for a few seconds. Check that https://<that name>/api/me answers.`,
-    'Then tell the user to install the Tailscale app on their phone with the same account, and put the [[setup:phone]] chip for the sign-in link.',
+    'Use Tailscale only if already set up. Run every command yourself, never ask the user to type one.',
+    s.machine.mac
+      ? 'Use `tailscale` or `TAILSCALE_BE_CLI=1 /Applications/Tailscale.app/Contents/MacOS/Tailscale` for the installed app. Do not install the network extension.'
+      : 'Check that the current Linux login is already the Tailscale operator. Never change the operator or elevate permissions during a session.',
+    `If Tailscale is connected and ready, run \`${s.clone}/install.sh --agent --tailscale\` and check its HTTPS address. The phone needs Tailscale signed in to the same account. Include [[setup:phone]].`,
+    'Otherwise offer the weevils relay. Explain it gives a public HTTPS address protected by weevils sign-in. Only after the person agrees to this instead of private access, proceed as follows.',
+    relayBrief(),
   ].join(' ')
 }
 
@@ -2313,7 +2309,17 @@ export class Setup {
           }
           return false
         }
-        if (s.sudo !== 'yes') return post(`${t.reachAsk(s)} ${chip(t.needSudo, 'machine')}`), false
+        if (s.sudo !== 'yes') {
+          post(t.reachRelayDo)
+          if (Date.now() - this.reachAt > 60_000) {
+            this.reachAt = Date.now()
+            await this.handoff(t.reachRelayDo, relayBrief()).catch((e: unknown) => {
+              this.reachAt = 0
+              throw e
+            })
+          }
+          return false
+        }
         post(`${t.reachAsk(s)} ${t.reachPrompt(http)}`)
         return true
       }

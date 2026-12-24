@@ -42,7 +42,14 @@ main() {
   # Before spending the one-time code, bring OpenSSH even on a minimal server.
   if ! command -v ssh-keygen >/dev/null || ! command -v ssh >/dev/null; then
     local elevate=''
-    [ "$(id -u)" = 0 ] || elevate=sudo
+    if [ "$(id -u)" != 0 ]; then
+      if ! sudo -n true 2>/dev/null; then
+        say "Linux peut demander ton mot de passe une fois maintenant pour installer les outils." "Linux may ask for your password once now to install the tools."
+        sudo -v </dev/tty
+      fi
+      export WEEVILS_JOIN_AUTHORIZED=1
+      elevate='sudo -n'
+    fi
     if command -v apt-get >/dev/null; then
       $elevate apt-get update -qq </dev/null
       $elevate apt-get install -y -qq -o DPkg::Lock::Timeout=180 openssh-client </dev/null

@@ -7,7 +7,7 @@
 #   … | bash -s -- --secondary <ssh host of the main machine>      (a second machine, federated by the main one)
 #   ./install.sh --agent      run by an AI agent (see AGENTS.md): no questions, ends with a machine-readable summary
 #
-# Options: --yes  --agent  --name <first name>  --lang en|fr  --domain <host> | --url <https://…> | --lan | --no-link
+# Options: --yes  --agent  --name <first name>  --lang en|fr  --domain <host> | --url <https://…> | --lan | --tailscale | --funnel | --no-link
 #          --port <n>  --dir <path>  --secondary <ssh-host>  --machine <id>  --no-update  --ask-permissions | --no-ask-permissions  --no-auto-update  --uninstall [--purge]  --help
 # The messages are plain variables read by name in t(): shellcheck can't see that they are used.
 # shellcheck disable=SC2034
@@ -59,8 +59,8 @@ ORIG_PATH=$PATH
 # One plain variable per message (EN_<key>, FR_<key>), read by t(): bash 3.2 has no associative array.
 EN_title="let's set weevils up on this machine: a few minutes, nothing for you to do"
 FR_title="on installe weevils sur cette machine : quelques minutes, tu n'as rien à faire"
-EN_usage="usage: install.sh [--yes | --agent] [--name <first name>] [--lang en|fr] [--domain <host> | --url <https://…> | --lan | --no-link] [--port <n>] [--dir <path>] [--secondary <ssh-host>] [--machine <id>] [--no-update] [--ask-permissions | --no-ask-permissions] [--no-auto-update] | --uninstall [--purge]"
-FR_usage="usage : install.sh [--yes | --agent] [--name <prénom>] [--lang en|fr] [--domain <hôte> | --url <https://…> | --lan | --no-link] [--port <n>] [--dir <dossier>] [--secondary <hôte-ssh>] [--machine <id>] [--no-update] [--ask-permissions | --no-ask-permissions] [--no-auto-update] | --uninstall [--purge]"
+EN_usage="usage: install.sh [--yes | --agent] [--name <first name>] [--lang en|fr] [--domain <host> | --url <https://…> | --lan | --tailscale | --funnel | --no-link] [--port <n>] [--dir <path>] [--secondary <ssh-host>] [--machine <id>] [--no-update] [--ask-permissions | --no-ask-permissions] [--no-auto-update] | --uninstall [--purge]"
+FR_usage="usage : install.sh [--yes | --agent] [--name <prénom>] [--lang en|fr] [--domain <hôte> | --url <https://…> | --lan | --tailscale | --funnel | --no-link] [--port <n>] [--dir <dossier>] [--secondary <hôte-ssh>] [--machine <id>] [--no-update] [--ask-permissions | --no-ask-permissions] [--no-auto-update] | --uninstall [--purge]"
 EN_s_system="the tools weevils needs"
 FR_s_system="les outils dont weevils a besoin"
 EN_no_tty="no terminal to ask questions: default answers, and no to anything that installs (run with --yes or from a terminal)"
@@ -281,8 +281,18 @@ FR_aborted="rien n'a changé."
 
 # The newcomer's words (a line pasted from the app or the setup page): plain steps, no settings names, no package
 # manager jargon. What the background service setup prints goes to ~/.cache/weevils/service.log.
-EN_sudo_ask="I'll add them with your package manager: sudo may ask for your password (nothing shows while you type)."
-FR_sudo_ask="je les ajoute avec le gestionnaire de paquets : sudo va peut-être te demander ton mot de passe (rien ne s'affiche quand tu tapes)."
+EN_sudo_ask="Linux may ask for your password once now for installation and the options you selected."
+EN_ts_missing="Tailscale needs to be running and signed in. For the weevils relay, install without a Tailscale option."
+FR_ts_missing="Tailscale doit être connecté. Pour utiliser le relais weevils, installe sans option Tailscale."
+EN_ts_operator="This Linux account will manage Tailscale on this computer:"
+FR_ts_operator="Ce compte Linux va gérer Tailscale sur cet ordinateur :"
+EN_ts_replace="Replace the existing Tailscale operator"
+FR_ts_replace="Remplacer le compte qui gère Tailscale"
+EN_ts_declined="The change of Tailscale operator was not confirmed."
+FR_ts_declined="Le changement de compte Tailscale n’a pas été confirmé."
+EN_ts_failed="Could not verify a free Tailscale route. Check Tailscale permissions and available ports."
+FR_ts_failed="Impossible de vérifier une adresse Tailscale libre. Vérifie les autorisations et les ports disponibles."
+FR_sudo_ask="Linux peut te demander ton mot de passe une fois maintenant pour l’installation et les options choisies."
 EN_in_dir="weevils is in"
 FR_in_dir="weevils est rangé dans"
 EN_deps_done="everything it needs is in place"
@@ -339,6 +349,7 @@ FR_mac_awake="sur un Mac, weevils tourne tant que ta session est ouverte ; il ga
 
 # ---------------------------------------------------------------- options
 
+TS_ROUTE='' TS_URL=''
 JOIN=${WEEVILS_JOIN:-0}
 FLEET_JOIN=${WEEVILS_JOIN_FLEET:-0}
 YES=0 NAME='' LANG_OPT='' DOMAIN='' URL_OPT='' PORT='' DIR='' SECONDARY='' MACHINE='' NO_UPDATE=${WEEVILS_NO_UPDATE:-0}
@@ -362,6 +373,9 @@ while [ $# -gt 0 ]; do
     --no-ask-permissions) ASK_PERMS=0 ;;
     --no-auto-update) NO_AUTO_UPDATE=1 ;;
     --lan) LAN=1 ;;
+    --tailscale | --funnel)
+      [ -z "$TS_ROUTE" ] || BAD=1
+      if [ "$1" = --funnel ]; then TS_ROUTE=funnel; else TS_ROUTE=serve; fi ;;
     --no-link) NO_LINK=1 ;;
     --uninstall) UNINSTALL=1 ;;
     --purge) PURGE=1 ;;
@@ -411,6 +425,10 @@ case "$PORT" in '') ;; *[!0-9]*) BAD_VAL="--port $PORT" ;; *) [ "$PORT" -ge 1 ] 
 URL_OPT=${URL_OPT%/}
 [ -z "$URL_OPT" ] || [[ "$URL_OPT" =~ ^https?://[A-Za-z0-9.:-]+(/[^[:space:]]*)?$ ]] || BAD_VAL="--url $URL_OPT (http(s)://host)"
 [ -z "$URL_OPT" ] || { [ -z "$DOMAIN" ] && [ "$LAN" = 0 ]; } || BAD_VAL="--url with --domain or --lan (pick one)"
+
+if [ -n "$TS_ROUTE" ]; then
+  [ -z "$URL_OPT$DOMAIN$SECONDARY" ] && [ "$LAN$NO_LINK$FLEET_JOIN$UNINSTALL" = 0000 ] || BAD=1
+fi
 
 # Run by an AI agent (Claude Code sets CLAUDECODE=1, Codex its CODEX_* variables; CODEX_HOME is a user setting, not a
 # sign) with no terminal on stdin and stdout: same as --agent. The user asked their agent to install weevils, so that
@@ -530,6 +548,85 @@ limit() {
   elif command -v perl >/dev/null; then perl -e 'alarm shift; exec @ARGV or exit 127' "$n" "$@"
   else "$@"; fi
 }
+# A relay uses only an outbound connection. Only an explicit route on this machine
+# can grant Tailscale control, never a join invitation or a background update.
+TS_BIN=tailscale
+ts_cli() { TAILSCALE_BE_CLI=1 limit 20 "$TS_BIN" "$@" </dev/null; }
+ts_operator() {
+  ts_cli debug prefs 2>/dev/null | sed -n 's/.*"OperatorUser"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'
+}
+
+# Authorize once, before installing packages. Everything after this runs without
+# interaction, even when a long build outlives the sudo timestamp.
+prepare_access() {
+  local required=$1 user operator='' need_ts=0 linger=0
+  if [ -n "$TS_ROUTE" ]; then
+    if [ "$OS" = Darwin ] && ! command -v tailscale >/dev/null; then TS_BIN=/Applications/Tailscale.app/Contents/MacOS/Tailscale; fi
+    command -v "$TS_BIN" >/dev/null && ts_cli status --json >/dev/null 2>&1 || die "$(t ts_missing)"
+  fi
+  [ "$OS" = Linux ] && [ "$(id -u)" != 0 ] || return 0
+  user=$(id -un)
+  if [ -n "$TS_ROUTE" ]; then
+    operator=$(ts_operator) || die "$(t ts_missing)"
+    if [ "$operator" != "$user" ]; then
+      need_ts=1
+      info "$(t ts_operator) $user"
+      if [ -n "$operator" ]; then
+        [ "$TTY" = 1 ] && [ "$AGENT" = 0 ] && confirm "$(t ts_replace) $operator" || die "$(t ts_declined)"
+      fi
+    fi
+  fi
+  if [ -d /run/systemd/system ] && command -v loginctl >/dev/null &&
+    ! loginctl show-user "$user" -p Linger 2>/dev/null | grep -qx 'Linger=yes'; then linger=1; fi
+  if [ "$SUDO" = sudo ]; then
+    if sudo -n true 2>/dev/null; then SUDO='sudo -n'
+    elif [ "$required" = 1 ] || [ "$need_ts" = 1 ] || [ "$linger" = 1 ] || [ -n "$DOMAIN" ]; then
+      info "$(t sudo_ask)"
+      if [ "$AGENT" = 0 ] && [ "${WEEVILS_JOIN_AUTHORIZED:-0}" != 1 ] && { : </dev/tty; } 2>/dev/null && sudo -v </dev/tty; then
+        SUDO='sudo -n'
+      else SUDO=none SUDO_PW=1; fi
+    else SUDO=none SUDO_PW=1; fi
+  fi
+  if [ "$need_ts" = 1 ]; then
+    [ "$SUDO" != none ] || no_root Tailscale
+    $SUDO tailscale set --operator="$user" </dev/null && [ "$(ts_operator)" = "$user" ] || die "$(t ts_declined)"
+  fi
+  if [ "$linger" = 1 ] && [ "$SUDO" != none ]; then
+    $SUDO loginctl --no-ask-password enable-linger "$user" 2>/dev/null || true
+  fi
+}
+
+# Keep the existing HTTPS listeners intact. Never change private Serve into
+# public Funnel (or reuse a public listener for a private request).
+ts_route() {
+  local dns state n slot target="http://127.0.0.1:$1" public=false
+  TS_URL=''
+  dns=$(ts_cli status --json | jq -er 'select(.BackendState=="Running") | .Self.DNSName | strings | rtrimstr(".")') || die "$(t ts_missing)"
+  [[ "$dns" =~ ^[a-zA-Z0-9.-]+\.ts\.net$ ]] || die "$(t ts_missing)"
+  [ "$TS_ROUTE" != funnel ] || public=true
+  state=$(ts_cli serve status --json) || die "$(t ts_failed)"
+  for n in 443 8443 10000; do
+    slot="$dns:$n"
+    if jq -e --arg s "$slot" --arg t "$target" --argjson public "$public" '
+      .Web[$s].Handlers["/"].Proxy == $t and ((.AllowFunnel[$s] // false) == $public)' <<<"$state" >/dev/null; then
+      TS_URL="https://$slot"; break
+    fi
+  done
+  if [ -z "$TS_URL" ]; then
+    for n in 443 8443 10000; do
+      slot="$dns:$n"
+      jq -e --arg n "$n" --arg s "$slot" '
+        type=="object" and (.TCP[$n]==null) and (.Web[$s]==null) and (.AllowFunnel[$s]==null)' <<<"$state" >/dev/null || continue
+      ts_cli "$TS_ROUTE" --bg --yes --https "$n" "$target" || die "$(t ts_failed)"
+      ts_cli serve status --json | jq -e --arg s "$slot" --arg t "$target" --argjson public "$public" '
+        .Web[$s].Handlers["/"].Proxy == $t and ((.AllowFunnel[$s] // false) == $public)' >/dev/null || die "$(t ts_failed)"
+      TS_URL="https://$slot"; break
+    done
+  fi
+  [ -n "$TS_URL" ] || die "$(t ts_failed)"
+  TS_URL=${TS_URL%:443}
+}
+
 # Homebrew: in the PATH, or where it lives on Apple Silicon and on Intel. Agents and services often start without it.
 brew_bin() {
   local b
@@ -843,9 +940,12 @@ check_system() {
     [ -n "$PM" ] || die "$(t no_pm) ${missing[*]}"
     [ "$root" != none ] || no_root "${missing[*]}"
     confirm "$(t ask_pkgs)" || die "$(t refused)"
-    # Never a password prompt out of the blue: said first, with why.
-    [ "$root" != sudo ] || sudo -n true 2>/dev/null || info "$(t sudo_ask)"
   fi
+  local required=0
+  [ ${#missing[@]} -eq 0 ] || required=1
+  prepare_access "$required"
+  [ "$PM" = brew ] || root=$SUDO
+  [ -z "$DOMAIN" ] || [ -n "$SECONDARY" ] || [ "$root" != none ] || no_root caddy
   if [ ${#pkgs[@]} -gt 0 ] || [ ${#extra[@]} -gt 0 ]; then
     [ "$root" != none ] || { [ ${#pkgs[@]} -eq 0 ] || no_root "${missing[*]}"; }
     [ "$root" = none ] || pkg_install ${pkgs[@]+"${pkgs[@]}"} ${extra[@]+"${extra[@]}"}
@@ -1037,8 +1137,8 @@ configure() {
   # --no-auto-update: weevils never fetches a new version by itself (an update from the app, by hand, still works).
   [ "$NO_AUTO_UPDATE" = 0 ] || cfg set WEEVILS_AUTO_UPDATE 0
   # --url: HTTPS is served by something else in front (tailscale serve…): weevilsd back on 127.0.0.1, behind it.
-  if [ -n "$URL_OPT" ]; then
-    cfg set WEEVILS_PUBLIC_URL "$URL_OPT"
+  if [ -n "$URL_OPT$TS_ROUTE" ]; then
+    [ -z "$URL_OPT" ] || cfg set WEEVILS_PUBLIC_URL "$URL_OPT"
     [ "$(cfg get WEEVILS_HOST)" != 0.0.0.0 ] || cfg set WEEVILS_HOST 127.0.0.1
   fi
   # No question about a domain either: without --domain, --url or --lan, a new install gets its own address for the
@@ -1114,14 +1214,8 @@ service() {
   if [ "$AGENT" = 1 ]; then
     WEEVILS_NO_PROMPT=1 bash "$DIR/server/install.sh" "${role[@]}" | sed 's/^/  · /'
   else
-    # Its own lines (units, hooks, the tunnel) go to a log: the newcomer reads one line per outcome. A password sudo
-    # may ask for (linger: weevils running after logout) is said first.
-    if [ "$OS" = Linux ] && [ -d /run/systemd/system ] && [ "$(id -u)" != 0 ] && command -v loginctl >/dev/null &&
-      ! loginctl show-user "$(id -un)" -p Linger 2>/dev/null | grep -qx 'Linger=yes' && ! sudo -n true 2>/dev/null; then
-      info "$(t linger_ask)"
-    fi
     mkdir -p "$(dirname "$log")"
-    if ! WEEVILS_NO_PROMPT=0 bash "$DIR/server/install.sh" "${role[@]}" >"$log" 2>&1; then
+    if ! WEEVILS_NO_PROMPT=1 bash "$DIR/server/install.sh" "${role[@]}" >"$log" 2>&1; then
       FAIL_WHY="$(t step_failed) $CUR_STEP. $(t fail_log) $(pretty "$log")."
       exit 1
     fi
@@ -1517,6 +1611,14 @@ finish() {
   step "$(t waiting)"
   wait_answer "$svc" "$port"
   ok "$(t answers)"
+  if [ -n "$TS_ROUTE" ]; then
+    ts_route "$port"
+    if [ "$("$svc" config get WEEVILS_PUBLIC_URL)" != "$TS_URL" ]; then
+      "$svc" config set WEEVILS_PUBLIC_URL "$TS_URL"
+      "$svc" restart
+      wait_answer "$svc" "$port"
+    fi
+  fi
   # weevboss's phone pictures (`weevils capture`) must be instant: fetch its headless browser now, in the background
   # (weevils' own folder and playwright's cache, no root; Linux system libraries only when sudo needs no password).
   (cd "$DIR" && nohup node server/capture.mjs --prepare >/dev/null 2>&1 &) || true
@@ -1550,11 +1652,9 @@ finish() {
     if [ "$mode" = local ]; then
       ip=$(lan_ip)
       info "$(t unreachable)"
-      local n=1 ts='sudo tailscale'
-      # A Mac: no --domain (no Caddy there), and the Tailscale app's command needs no sudo.
-      if [ "$OS" = Darwin ]; then ts=tailscale
-      else info "  $n. $(t via_domain) $DIR/install.sh --domain <host>"; n=$((n + 1)); fi
-      info "  $n. $(t via_tailscale) $ts serve --bg $port && $DIR/install.sh --url https://${TS_NAME:-<machine>.<tailnet>.ts.net}"; n=$((n + 1))
+      local n=1
+      if [ "$OS" != Darwin ]; then info "  $n. $(t via_domain) $DIR/install.sh --domain <host>"; n=$((n + 1)); fi
+      info "  $n. $(t via_tailscale) $DIR/install.sh --tailscale"; n=$((n + 1))
       info "  $n. $(t via_lan) $DIR/install.sh --lan"; n=$((n + 1))
       info "  $n. $(t via_tunnel) ssh -L $port:127.0.0.1:$port ${USER:-$(id -un)}@${ip:-<this-machine>}"
     fi

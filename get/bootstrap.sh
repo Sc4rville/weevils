@@ -5,7 +5,7 @@
 # bash 3.2 and BSD tools as well as Linux, handed to bash whole (below).
 # Usage: curl -fsSL https://tryweevils.scarville.tech | sh     Nothing to add: at the end, your phone's link and its QR
 #          code are here, in the terminal, and weevils opens in this computer's browser.
-#        … | sh -s -- [--no-link] [--handle=<name>] [--no-auto-update] [--no-permission-prompts]  (still accepted:
+#        … | sh -s -- [--no-link | --tailscale | --funnel] [--handle=<name>] [--no-auto-update] [--no-permission-prompts]  (still accepted:
 #          agents already work on their own by default)
 #        … | bash -s -- --pairing-code <setup id> [options]   from a setup page that follows the install (a server,
 #          Windows, npx weevils <setup id>). The setup id alone, without --pairing-code, works too (older pages). The
@@ -82,12 +82,15 @@ _weevils_get() {
   # Options: --no-link (a computer: no web address of its own, weevils stays on this machine), --no-auto-update (never
   # fetch a new version by itself), --no-permission-prompts (agents act without asking: the default now; on a
   # computer as on a server). opts keeps them, to start this same install again (as another user, in another window).
-  local link=1 extra=() prompts=1 handle='' given='' opts=() CODELESS=0
+  local link=1 route='' extra=() prompts=1 handle='' given='' opts=() CODELESS=0
   while [ $# -gt 0 ]; do
     case $1 in
       --pairing-code) [ $# -lt 2 ] || { given=$2; shift; } ;;
       --pairing-code=*) given=${1#--pairing-code=} ;;
       --no-link) link=0; opts+=("$1") ;;
+      --tailscale | --funnel)
+        [ -z "$route" ] || exit 2
+        route=$1; opts+=("$1") ;;
       # The name of the computer's stable address, https://<name>.tryweevils.scarville.tech (else one from the user's name).
       --handle=*) handle=$(printf '%s' "${1#--handle=}" | tr -cd 'a-zA-Z0-9-' | tr 'A-Z' 'a-z' | cut -c1-30); opts+=("$1") ;;
       --no-auto-update) extra+=(--no-auto-update); opts+=("$1") ;;
@@ -320,6 +323,11 @@ _weevils_get() {
     else echo "git can't run on this Mac yet: Apple's developer tools point to an Xcode that can't run. Run this once in this terminal: xcode-select --install   and once Apple's installer is done: sudo xcode-select --switch $CLT   then paste the same line again."; fi
   }
 
+  # Only flags typed on this machine can authorize a Tailscale route.
+  if [ -n "$route" ]; then
+    [ "$link" = 1 ] && [ -z "$handle" ] && [ "$MODE" = pc ] || fail "Pick one phone address for this computer."
+    link=0
+  fi
   # ------------------------------------------------------------ 1. root: hand over to a regular user
   if [ "$(id -u)" = 0 ]; then
     # A Mac: Homebrew refuses to run as root, and what follows creates a Linux user.
@@ -363,7 +371,25 @@ _weevils_get() {
   # apt lists) the one install command is shown, and your password is asked for that command alone.
   local sys=$HOME/.local/share/weevils/sys
   if [ "$MODE" = pc ] && [ "$OS" = Linux ] && [ "$(id -u)" != 0 ]; then
-    local miss='' c cmd=''
+    local miss='' c cmd='' ts_grant=0
+    if [ -n "$route" ]; then
+      command -v tailscale >/dev/null && tailscale status --json >/dev/null 2>&1 || fail "Sign in to Tailscale first or use the default weevils relay."
+      local operator me
+      me=$(id -un)
+      operator=$(tailscale debug prefs 2>/dev/null | sed -n 's/.*"OperatorUser"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p') || fail "Could not check the Tailscale operator."
+      if [ "$operator" != "$me" ]; then
+        [ -z "$operator" ] || fail "Another account manages Tailscale. Use the weevils relay or run the interactive installer to change operators."
+        say "This will let $me manage Tailscale. Linux may ask once now for Tailscale and missing tools."
+        if ! sudo -n true 2>/dev/null; then
+          [ -z "${CLAUDECODE:-}${CODEX_SANDBOX:-}${CODEX_THREAD_ID:-}" ] && { : </dev/tty; } 2>/dev/null && sudo -v </dev/tty || fail "Tailscale needs permission during installation."
+          ts_grant=1
+        fi
+        if ! sudo -n tailscale set --operator="$me" </dev/null; then
+          [ "$ts_grant" = 0 ] || sudo -k
+          fail "Tailscale did not accept the operator."
+        fi
+      fi
+    fi
     for c in git curl tmux jq python3; do command -v "$c" >/dev/null 2>&1 || miss="$miss $c"; done
     if [ -n "$miss" ] && command -v apt-get >/dev/null && command -v dpkg >/dev/null; then
       say "missing:$miss. Getting them from your system's own packages, into your home folder (no root)"
@@ -379,7 +405,7 @@ _weevils_get() {
       if [ -n "$cmd" ] && command -v sudo >/dev/null; then
         if sudo -n true 2>/dev/null; then
           sudo -n env DEBIAN_FRONTEND=noninteractive $cmd >/dev/null 2>&1 || true
-        elif { : </dev/tty; } 2>/dev/null; then
+        elif [ "$ts_grant" = 0 ] && { : </dev/tty; } 2>/dev/null; then
           say "still missing:$miss. Installing them needs your password, for this one command:"
           say "  sudo $cmd"
           sudo env DEBIAN_FRONTEND=noninteractive $cmd </dev/tty || true
@@ -388,6 +414,7 @@ _weevils_get() {
         fi
       fi
     fi
+    [ "$ts_grant" = 0 ] || sudo -k
   fi
   # ------------------------------------------------------------ 2. the code
   if [ "$OS" = Darwin ]; then
@@ -479,7 +506,7 @@ _weevils_get() {
     else say "installing weevils: a few minutes, the page follows along. Everything is written to ~/weevils-install.log."; fi
     # The installer never asks anything; neither does git when the repository is not readable from here. Its own
     # address for the phone (--no-link there) is this script's to set up, below, with the page's handle and fallback.
-    (cd "$dir" && GIT_TERMINAL_PROMPT=0 ./install.sh --agent --no-link --lang "$UI_LANG" "$@") >>"$log" 2>&1 &
+    (cd "$dir" && GIT_TERMINAL_PROMPT=0 ./install.sh --agent "${route:---no-link}" --lang "$UI_LANG" "$@") >>"$log" 2>&1 &
     local pid=$! line t seen=0 total alive
     # "tail --pid" is GNU only: the new complete lines of the log are read once a second while the installer runs,
     # and one last time after it ended.

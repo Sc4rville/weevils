@@ -2,7 +2,7 @@
 
 For agents only (the owner never gets this file as a page or a post: [ux-check.md](ux-check.md), « Who reads what »).
 The UX check automation keeps it up to date every run; whoever fixes one moves it to « Fixed » with the commit.
-Reference for every chat box: weevboss's box. Last revision tested: `next` at `e2f008db` (23 Dec 2026, run 16).
+Reference for every chat box: weevboss's box. Last revision tested: `next` at `121c146f` (24 Dec 2026, run 17).
 Older raw notes, traces and screenshots: `../reports/ux-consistency/` beside the automation's worktree (never
 committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistencies-156a`.
 
@@ -28,6 +28,10 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
   showing, the hidden first-message box focused).
 - **23 Dec:** unchanged, twice, same numbers (side bar 335 px open, 55 px of the page showing, « + » focuses the hidden
   first-message box).
+- **24 Dec:** unchanged, twice, same numbers on « + », « New page » and « settings » (`hidden-page.mjs`). Code read:
+  the new Connections page (3450fe0a) already does what is recommended here, for itself only (`next/src/main.tsx`:
+  `if (p.kind === 'connections' && !sideBeside) setSide(false)`, « on a phone the drawer covers the stage »). The fix
+  for F27 is that same line for every page kind, not one more special case.
 
 ### F28 — on a computer, Escape folds the side bar but not the recent strip's unfolded list (low)
 
@@ -39,6 +43,7 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
   already do).
 - **22 Dec:** unchanged, twice (`aria-expanded` still true after Escape, false after a click elsewhere).
 - **23 Dec:** unchanged, twice.
+- **24 Dec:** unchanged, twice.
 
 ### F29 — the side bar's « See all » folds again each time the bar closes; « Autonomous » runs stay unfolded (low)
 
@@ -58,6 +63,7 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 - **Recommended:** keep « See all » for the app's lifetime the way `unfoldedRuns` does (a module-level set by project),
   still never written to the device, so it holds through the side bar closing and opening and is gone on a reload.
 - **23 Dec:** unchanged, twice on each size (folded again after the round trip and after a reload).
+- **24 Dec:** unchanged, twice on each size.
 
 ### F30 — the interaction spec still says a repo shows only while pinned, the opposite of D-88 (low)
 
@@ -72,6 +78,13 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
   intentional from inconsistent says the opposite, so the next agent reading it would call D-88's band a bug.
 - **Recommended:** the agent who owns D-88 updates that spec line (« in the side bar while pinned, and always while
   one of its conversations works or waits on you; its pin mark says only whether it is pinned »). No UI change.
+- **24 Dec:** D-89 (6d96414d, 23 Dec) replaced D-88: nothing pins a repo by itself; an unpinned project shows while one
+  of its conversations works and 15 minutes after (`shared/side-bar-projects.ts`, next and classic). The spec was not
+  touched, so it is now out of date in two places: the line above, and « **Never empty**: a repo is pinned once, the
+  first time it shows up in use… (server/auto-pins.ts) », which D-89 removed (`server/auto-pins.ts` now only clears
+  those pins once; the fresh-install pin of the three latest GitHub repos is still there and still right). Still docs
+  only, still low. Recommended wording: « in the side bar while pinned, and while one of its conversations works and
+  15 minutes after; nothing pins a repo by itself except, once, a fresh install's three latest GitHub repos ».
 
 ### F11 — next: the phone's back leaves the app, Escape closes nothing (high)
 
@@ -163,12 +176,31 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 
 ## Not covered yet (next rotation)
 
+**Check first next run:** a machine's first-message box (Your factory › a machine › « Conversation with <name> »,
+`next/src/factory.tsx` around line 959) is the one `Composer` in next given no `voice`, so by the code it has no mic,
+against docs/next-interaction.md « every box to write a message in has the mic » and D-91 « every composer ». Not a
+finding yet: the rig's demo has no `/api/factory` data, so the machine page could not be reached on screen this run
+(a faked `/api/factory` route did not bring the Machines row up either). Reproduce twice on the rig with factory data,
+then record it. The new-conversation box, read the same way, does have its mic on screen: read the screen, not only
+the code.
+
 The session's model line on real data (on the rig its model request answers `{}` and the picker throws on the missing
 `models`, so the page redraws with nothing open: a rig artefact, not a finding; check on real data). The held-back look of a message sent to a busy conversation (D-40) in every box; the For you reply box on a phone (the
 rig's demo still never reaches it); the machine and automation talks live; For you dismiss; closing a side talk on a
 phone; loading states of the automation overview; a saved chat opened in the app; find in the thread; the factory
 rename field; the question card (one list, one Send); « Your setup » and « Open <repo> » from the side bar (on the rig
 both land on weevboss's screen with no page: check on real data before calling it a finding).
+
+Covered on 24 Dec (run 17): one product change in the boxes since run 16: D-91 (0c4540fb), dictation with ✓ (keep to
+edit), ↑ (send with the draft) and × (drop the recording only) in every box. Probed twice on a phone and a computer with
+a fake microphone and a faked transcription (`mic.mjs`): weevboss, a session, a side talk, a new conversation in a repo
+and a new page all show the same three controls while recording; ✓ appends the words to the draft and sends nothing;
+↑ sends draft and words in one message and empties the box (the two first-message boxes move on to their new
+conversation or page, as a plain send does); × leaves the box as it was and sends nothing. Consistent with weevboss's
+box, no finding. The new-conversation box shows no « + » for files, as already noted in November (its create call
+takes no files): unchanged and not reopened. F27, F28, F29 re-run twice: unchanged. D-89 read against the spec: F30
+updated. Code read, unchanged since 23 Dec (the composer's changes are the dictation only; its draft and focus code is as it
+was): F11, F21, F23, F24, F13, F18, F2, F19, F20, F22, F25, F26.
 
 Covered on 23 Dec (run 16): one product change since run 15 (D-88, the working band). F27, F28, F29 re-run twice:
 unchanged. D-88 on a phone and a computer: intended, spec out of date (F30). Closing a side talk on a phone and a

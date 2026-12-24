@@ -23,6 +23,7 @@ import path from 'node:path'
 import { listensOn, NETSTAT, NETSTAT_ARGS } from './mac-net.ts'
 
 export const JOIN_TTL = 60 * 60_000
+export const INSTALL_TTL = 3 * JOIN_TTL
 export const FIRST_TUNNEL_PORT = 4192
 const MAX_OPEN = 4
 const CODE_RE = /^[A-Za-z0-9_-]{20,64}$/
@@ -191,7 +192,7 @@ export class Join {
     const hash = sha(code)
     const codes = this.read()
     const c = codes.find(x => x.hash === hash)
-    if (!c?.shared || c.used?.id !== id || c.failed || c.installed) return 404
+    if (!c?.shared || c.used?.id !== id || c.failed !== undefined || c.installed !== undefined) return 404
     for (const k of this.attempts.keys()) if (!codes.some(x => x.hash === k)) this.attempts.delete(k)
     if (!this.attempts.has(hash)) {
       this.attempts.set(hash, 202)
@@ -215,7 +216,7 @@ export class Join {
     try {
       const codes = (JSON.parse(fs.readFileSync(this.d.file, 'utf8')) as { codes?: JoinCode[] }).codes ?? []
       // Intel builds can take over an hour. Only the completion receipt gets extra time.
-      return codes.filter((c) => this.now() - (c.used?.at ?? c.at) < (c.used && c.fleet ? 3 : 1) * JOIN_TTL)
+      return codes.filter((c) => this.now() - (c.used?.at ?? c.at) < (c.used && c.fleet ? INSTALL_TTL : JOIN_TTL))
     } catch {
       return []
     }
@@ -271,6 +272,8 @@ export class Join {
     const h = sha(code)
     const c = codes.find((x) => x.used && x.hash === h)
     if (!c || c.used!.id !== id || c.failed !== undefined || c.installed !== undefined) return false
+    if (result === 'installed' && c.shared && this.attempts.get(h) !== 200) return false
+    this.attempts.delete(h)
     c[result] = this.now()
     this.write(codes)
     return true
@@ -364,7 +367,7 @@ export async function joinRoute(req: http.IncomingMessage, res: http.ServerRespo
   if (m[2] === '/activate') {
     if (!ctx.activate) return text(404, 'expired\n'), true
     const status = ctx.join.activate(m[1], form.get('id') ?? '', ctx.activate)
-    return text(status, status === 200 ? 'ready\n' : 'pending\n'), true
+    return text(status, status === 200 ? 'ready\n' : status === 202 ? 'pending\n' : 'unavailable\n'), true
   }
   if (m[2] === '/installed') {
     const id = form.get('id') ?? ''
@@ -387,7 +390,7 @@ export async function joinRoute(req: http.IncomingMessage, res: http.ServerRespo
   const fleet = ctx.join.fleet
   if (!fleet) ctx.onJoined(r.id, r.port)
   const lines = [`id=${r.id}`, `port=${r.port}`, `target=${r.target}`, `alias=weevils-${slugId(ctx.machine) || 'main'}`, `lang=${ctx.lang === 'fr' ? 'fr' : 'en'}`, ...(ctx.ask === undefined ? [] : [`ask=${ctx.ask ? 1 : 0}`]), ...(ctx.hostKeys ?? knownHosts)(host).map((k) => `known=${k}`)]
-  // The vault, when there is one: never a reason for the join to fail.
+  // The vault is mandatory for a relay join. Never silently fall back to SSH.
   const pub = (form.get('vault') ?? '').trim()
   if (ctx.vault && KEY_RE.test(pub)) {
     const v = await ctx.vault(r.id, pub).catch(() => null)

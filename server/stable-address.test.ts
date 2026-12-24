@@ -63,6 +63,20 @@ describe('the stable address in weevils', () => {
     expect(t.a.status()).toMatchObject({ state: 'online', handle: 'alex' })
   })
 
+  it('moves an older automatically named server once for pairing and preserves private addresses', async () => {
+    const t = setup({ publicUrl: 'https://203-0-113-5.sslip.io', env: { WEEVILS_USER_NAME: 'Alex' } })
+    await t.a.start()
+    expect(t.calls).toEqual([])
+    expect(await t.a.forJoin()).toBe('https://alex.tryweevils.example.com')
+    expect(await t.a.forJoin()).toBe(t.pub())
+    expect(t.calls).toHaveLength(1)
+    for (const other of [setup({ publicUrl: 'https://private.example.ts.net' }), setup({ publicUrl: '' }),
+      setup({ publicUrl: TUNNEL, env: { WEEVILS_LINK: 'off' } }), setup({ publicUrl: 'https://app.example.test' })]) {
+      expect(await other.a.forJoin()).toBeNull()
+      expect(other.calls).toEqual([])
+    }
+  })
+
   it('takes a free variant when the name is taken', async () => {
     const t = setup({ publicUrl: TUNNEL, env: { WEEVILS_USER_NAME: 'Alex' }, taken: ['alex'] })
     await t.a.start()

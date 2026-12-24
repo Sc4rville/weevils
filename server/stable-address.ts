@@ -9,6 +9,7 @@
 // A weevils with its own domain, Tailscale or a proxy (WEEVILS_PUBLIC_URL that is not a quick tunnel) never gets one
 // unless asked (weevils address claim): its own address stays the one everywhere.
 import crypto from 'node:crypto'
+import { isIP } from 'node:net'
 import { isTunnelUrl } from './tunnel-link.ts'
 import { DEFAULT_RELAY } from './link-proto.ts'
 import { claimFirst, handleCandidates, releaseHandle, StableLink, type ClaimResult, type LinkStatus } from './stable-link.ts'
@@ -66,6 +67,25 @@ export class StableAddress {
     const alt = this.backup?.status()
     const s = primary?.state !== 'online' && alt?.state === 'online' ? alt : primary
     return s ? { state: s.state, handle: s.handle, url: s.url, relay: this.relay(), since: s.since, ...(s.error ? { error: s.error } : {}) } : { state: 'none', relay: this.relay() }
+  }
+
+  /** Fresh installations use the relay. Older installers sometimes issued
+   * an address tied to a server IP. Only those generated public routes and
+   * quick tunnels can move automatically. Respect local and private choices. */
+  portable() {
+    const env = this.d.env(), url = this.d.publicUrl()
+    if (env.WEEVILS_LINK_HANDLE && env.WEEVILS_LINK_TOKEN) return true
+    if (env.WEEVILS_LINK?.trim().toLowerCase() === 'off') return false
+    const host = /^https:\/\/([a-f0-9-]+)\.sslip\.io\/?$/i.exec(url)?.[1]
+    return isTunnelUrl(url) || !!host && (isIP(host.replaceAll('-', '.')) === 4 || isIP(host.replaceAll('-', ':')) === 6)
+  }
+
+  async forJoin(): Promise<string | null> {
+    const env = this.d.env()
+    if (env.WEEVILS_LINK_HANDLE && env.WEEVILS_LINK_TOKEN) return this.d.publicUrl()
+    if (!this.portable()) return null
+    const result = await this.claim('')
+    return result.ok && this.status().state === 'online' ? result.url : null
   }
 
   /** At start: connect the handle held, or move a quick-tunnel install to a stable address. */

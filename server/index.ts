@@ -331,12 +331,13 @@ configureLocalAuth({ token: LOCAL_TOKEN, jailed: (socket) => jailedPeer(socket) 
 // The core on every machine, one leader (docs/project/core-everywhere.md, WEEVILS_LEAD=1). Off: null, and weevilsd is
 // what it always was.
 let fleet = VAULT_FLEET ? new VaultFleet(fleetTicket) : undefined
+const canLead = () => fs.existsSync(path.join(DIST_DIR, 'index.html')) && fs.existsSync(path.join(NEXT_DIST_DIR, 'index.html'))
 const makeLead = () => new Lead({
-      fleet, me: MACHINE.id, role: LEAD.role, term: LEAD.term, dataDir: DATA_DIR, configDir: CONFIG_DIR, hubAlias: LEAD.hubAlias, localToken: LOCAL_TOKEN, port: PORT,
-      peers: () => membersFrom({ remotes: remotesIn(CONFIG_FILE), dataDir: DATA_DIR, hubAlias: LEAD.hubAlias, tokenFile: (id) => remoteTokenFile(id) }),
-      canLead: () => fs.existsSync(path.join(DIST_DIR, 'index.html')) && fs.existsSync(path.join(NEXT_DIST_DIR, 'index.html')),
-      prefer: (process.env.WEEVILS_LEAD_PREFER ?? '').split(',').map((x) => x.trim()).filter(Boolean),
-    })
+  fleet, me: MACHINE.id, role: LEAD.role, term: LEAD.term, dataDir: DATA_DIR, configDir: CONFIG_DIR, hubAlias: LEAD.hubAlias, localToken: LOCAL_TOKEN, port: PORT,
+  peers: () => membersFrom({ remotes: remotesIn(CONFIG_FILE), dataDir: DATA_DIR, hubAlias: LEAD.hubAlias, tokenFile: (id) => remoteTokenFile(id) }),
+  canLead,
+  prefer: (process.env.WEEVILS_LEAD_PREFER ?? '').split(',').map((x) => x.trim()).filter(Boolean),
+})
 let lead = LEAD.on ? makeLead() : null
 if (lead) {
   console.log(`[lead] ${MACHINE.id}: ${LEAD.role}, term ${LEAD.term} (${LEAD.why})`)
@@ -374,11 +375,10 @@ const hints = new Hints(DATA_DIR)
 // Another computer from one line (server/join.ts): its one-time codes, and the key each one lets in.
 // Re-evaluate on every invitation: onboarding can finish vault setup while
 // this daemon is running. Explicit SSH, private and local routes stay private.
-const canEnroll = () => ORCHESTRATOR && !LEAD.on && process.env.WEEVILS_LEAD !== '0' &&
-  !!vaultRemote() && fs.existsSync(VAULT_KEY_FILE) &&
-  !!process.env.WEEVILS_LINK_HANDLE && !!process.env.WEEVILS_LINK_TOKEN && PUBLIC_URL.startsWith('https://')
+const relayJoin = () => ORCHESTRATOR && !LEAD.on && process.env.WEEVILS_LEAD !== '0' && process.env.WEEVILS_LEAD_VAULT !== '0' &&
+  PUBLIC_URL.startsWith('https://') && address.portable()
 const join = new Join({
-  fleet: () => !!fleet || canEnroll(),
+  fleet: () => !!fleet || relayJoin(),
   file: path.join(DATA_DIR, 'join.json'), authorizedKeys: path.join(HOME, '.ssh', 'authorized_keys'), service: path.join(HOME, '.local', 'bin', 'weevils-service'),
   remotes: () => remotesIn(CONFIG_FILE), machineIds: () => w.snapshot().machines.map((m) => m.id), ...(LEAD.on ? { corePort: PORT } : {}),
 })
@@ -456,6 +456,7 @@ const setup = new Setup({
   delegate: (text, brief) => w.create({ projectId: '', tool: preferredTool(), text: `${text}\n\n${brief}` }),
   connectorOn: () => connectorOn(),
   join: ORCHESTRATOR ? join : undefined,
+  joinAddress: () => fleet ? Promise.resolve(PUBLIC_URL) : address.forJoin(),
   // « Ask me first », the onboarding's link: the same global choice as Your factory's.
   askFirst: ORCHESTRATOR ? () => !chooseAgents(true).refused : undefined,
 })
@@ -835,7 +836,7 @@ const activate = firstMember(MACHINE.id, writeConfig, ticket => {
   lead = makeLead()
   lead.start()
   return fleet
-}, () => canEnroll() && address.status().state === 'online')
+}, () => relayJoin() && canLead() && !!vaultRemote() && fs.existsSync(VAULT_KEY_FILE) && address.status().state === 'online')
 if (!LEAD.on || ORCHESTRATOR) void address.start().catch((e) => console.error('[address]', (e as Error).message))
 // The person's own files (server/own-files.ts): on anyone's install but the author's, their weevils' code too.
 const ownDirs = (): OwnDirs => (isAuthor() ? {} : { code: path.resolve(import.meta.dirname, '..') })
@@ -2458,7 +2459,11 @@ const server = http.createServer((req, res) => withLang(requestLang(req), async 
     // A computer bringing its conversations: its one-time code is its key, not the access code (server/bring.ts).
     if (url.pathname.startsWith('/api/bring') && (url.pathname === '/api/bring.sh' || url.pathname.startsWith('/api/bring/pc/')) && (await bring.pcRoute(req, res, url.pathname))) return
     // Another computer joining from its line: the one-time code is its key (server/join.ts).
-    if (ORCHESTRATOR && url.pathname.startsWith('/api/join') && (await joinRoute(req, res, url.pathname, { join, machine: MACHINE.id, lang: installationLang(), ask: askPermissions(), onJoined: machineJoined, onMember: (id, status) => setup.member(id, status), onFailed: machineJoinFailed, vault: joinVault, activate: VAULT_FLEET ? undefined : activate }))) return
+    if (ORCHESTRATOR && url.pathname.startsWith('/api/join') && (await joinRoute(req, res, url.pathname, {
+      join, machine: MACHINE.id, lang: installationLang(), ask: askPermissions(), onJoined: machineJoined,
+      onMember: (id, status) => setup.member(id, status), onFailed: machineJoinFailed, vault: joinVault,
+      activate: () => fleet ? fleet.checkpoint() : activate(),
+    }))) return
     const site = SITE_RE.exec(url.pathname)
     if (site && req.method === 'GET') return serveSite(res, site[1], site[2], site[3])
     // Le Raccourci Siri n'a pas de cookie : son jeton personnel n'ouvre que le tour de parole et le son qui va avec.

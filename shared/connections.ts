@@ -2,7 +2,7 @@ import { KEYS } from './your-factory.ts'
 
 export const connectionKeys = KEYS
 export type Account = 'claude' | 'codex' | 'github'
-export type ConnectionIssue = 'install' | 'expired' | 'signIn' | 'refused' | 'unknown' | 'address' | 'ssh' | 'lost' | 'busy'
+export type ConnectionIssue = 'install' | 'expired' | 'signIn' | 'refused' | 'unknown' | 'address' | 'vault' | 'ssh' | 'lost' | 'busy'
 export type ConnectionStep =
   | { kind: 'installing' | 'checking' | 'key' }
   | { kind: 'device'; url: string; code: string }

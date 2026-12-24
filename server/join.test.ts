@@ -235,10 +235,10 @@ describe('the core everywhere (docs/project/core-everywhere.md)', () => {
 })
 
 describe('the routes', () => {
-  async function serve(join: Join, joined: string[], members: string[] = []) {
+  async function serve(join: Join, joined: string[], members: string[] = [], activate?: () => Promise<void>) {
     const server = http.createServer(async (req, res) => {
       const url = new URL(req.url ?? '/', 'http://x')
-      if (!(await joinRoute(req, res, url.pathname, { join, machine: 'Box', lang: 'fr', hostKeys: (h) => [`${h} ssh-ed25519 KEY`], onJoined: (id) => joined.push(id),
+      if (!(await joinRoute(req, res, url.pathname, { join, activate, machine: 'Box', lang: 'fr', hostKeys: (h) => [`${h} ssh-ed25519 KEY`], onJoined: (id) => joined.push(id),
         onMember: (id, status) => members.push(id + ' ' + status),
         vault: async () => ({ remote: 'git@github.com:alex/weevbook-vault.git', key: 'a'.repeat(43) + '=' }),
       }))) {
@@ -249,6 +249,46 @@ describe('the routes', () => {
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
     return { server, base: `http://127.0.0.1:${(server.address() as { port: number }).port}` }
   }
+
+  it('requires a shared vault and the matching installer, then polls one activation through a long build', async () => {
+    const { join, now } = setup('', [], undefined, undefined, true)
+    let starts = 0
+    const { server, base } = await serve(join, [], [], async () => { starts++ })
+    try {
+      const url = base + '/api/join/' + join.create('member@example.test')
+      const post = (suffix: string, id: string) => fetch(url + suffix, { method: 'POST', body: new URLSearchParams({ id, key: KEY, vault: KEY2 }) })
+      expect((await post('/activate', 'laptop')).status).toBe(404)
+      const reply = await (await post('', 'laptop')).text()
+      const id = /^id=(.+)$/m.exec(reply)![1]
+      expect(reply).toContain('activate=1')
+      expect((await post('/installed', id)).status).toBe(404)
+      expect((await post('/activate', 'other')).status).toBe(404)
+      expect(starts).toBe(0)
+      now.t += JOIN_TTL + 1
+      expect((await post('', 'laptop')).status).toBe(404)
+      expect((await post('/activate', id)).status).toBe(202)
+      expect((await post('/activate', id)).status).toBe(200)
+      expect((await post('/installed', id)).status).toBe(200)
+      expect((await post('/activate', id)).status).toBe(404)
+      expect(starts).toBe(1)
+    } finally { server.close() }
+  })
+
+  it('never reports installed after rejected activation or retries with a spent code', async () => {
+    const { join } = setup('', [], undefined, undefined, true)
+    const code = join.create('member@example.test')
+    const r = join.use(code, 'laptop', KEY)
+    if (!r.ok) throw new Error('test join')
+    const start = () => Promise.reject(new Error('unavailable'))
+    expect(join.activate(code, r.id, start)).toBe(404)
+    join.shared(code)
+    expect(join.activate(code, r.id, start)).toBe(202)
+    await new Promise(resolve => setImmediate(resolve))
+    expect(join.activate(code, r.id, start)).toBe(503)
+    expect(join.installed(code, r.id)).toBe(false)
+    expect(join.failed(code, r.id)).toBe(true)
+    expect(join.activate(code, r.id, start)).toBe(404)
+  })
 
   it('tracks vault installation without a tunnel and accepts only one receipt from the right member', async () => {
     const { join } = setup('', [], undefined, undefined, true)

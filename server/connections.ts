@@ -6,7 +6,7 @@ type Pair = { line: string; open(): boolean; revoke(): void }
 type Show = (step: ConnectionStep) => void
 export interface ConnectionDrivers {
   members?(): Member[]
-  pair(): Promise<Pair | 'address' | 'ssh'>
+  pair(): Promise<Pair | 'address' | 'vault' | 'ssh'>
   allowed(tool: Account): boolean
   installed(tool: Account): boolean
   install(tool: Account): Promise<boolean>

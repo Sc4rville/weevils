@@ -140,7 +140,8 @@ export default defineMessages({
     // ---- Un autre ordinateur, d'une ligne (server/join.ts) ; le connecteur ; un travail confié à une session.
     // Ce que fait la ligne, dit avant qu'on la colle (server/join.sh puis install.sh --secondary) : quatre lignes, le
     // script lisible, tout retirer en une ligne ; le reste replié. Vrai pour la ligne npx comme pour la ligne curl.
-    joinLine: (npx: string | null, curl: string): string =>
+    joinVault: 'Pour relier tes ordinateurs, [connecte GitHub](/#do=github) et [active la sauvegarde chiffrée](/#do=sync).',
+    joinLine: (npx: string | null, curl: string, fleet = false): string =>
       `Sur ton autre ordinateur, ouvre un terminal et colle cette ligne :\n\n\`${npx ?? curl}\`\n\n${npx ? `Pas de Node.js dessus (un Mac ou un serveur tout neuf) ? Celle-ci fait la même chose : \`${curl}\`\n\n` : ''}` +
       `**Ce qu’elle fait, en clair**\n` +
       `- Elle range weevils dans un seul dossier, \`~/weevils\`, et ajoute ce qui manque (git, tmux, Node.js, Claude Code).\n` +
@@ -149,7 +150,7 @@ export default defineMessages({
       `- Pas de mot de passe surprise : s’il en faut un, elle te dit pourquoi avant.\n\n` +
       `[Lire le script](${scriptOf(curl)}) · Tout retirer en une ligne : \`${UNINSTALL}\`\n\n` +
       `+++ Voir le détail\n` +
-      `- Une clé rien que pour weevils (dans ~/.ssh) tient le lien avec ton weevils : pas de shell, aucune autre commande.\n` +
+      (fleet ? `- Ton autre ordinateur pourra prendre le relais à la même adresse. Ton coffre GitHub garde une copie chiffrée de weevils.\n` : `- Une clé rien que pour weevils (dans ~/.ssh) tient le lien avec ton weevils : pas de shell, aucune autre commande.\n`) +
       `- Node.js, version officielle vérifiée, va dans ton dossier perso (via Homebrew sur un Mac) ; Claude Code vient de l’installateur d’Anthropic.\n` +
       `- Tes agents y tournent en ton nom, en autonomie par défaut : dans ton usine, tu peux leur demander de valider avant d’agir.\n` +
       `- weevils se met à jour tout seul, avec des versions signées. Hors de ton dossier perso, il ne change que ce qu’il t’annonce (outils système, démarrage automatique).\n` +
@@ -429,7 +430,8 @@ export default defineMessages({
     codexFail: (why: string): string => `Codex didn’t sign in (${why}). Tell me when you want to try again.`,
     // What the line does, said before it is pasted (server/join.sh, then install.sh --secondary): four lines, the script
     // to read, everything removed in one line; the rest folded. True of the npx line as of the curl one.
-    joinLine: (npx: string | null, curl: string): string =>
+    joinVault: 'To connect your computers, [sign in to GitHub](/#do=github) and [enable encrypted backup](/#do=sync).',
+    joinLine: (npx: string | null, curl: string, fleet = false): string =>
       `On your other computer, open a terminal and paste this line:\n\n\`${npx ?? curl}\`\n\n${npx ? `No Node.js on it (a brand-new Mac or server)? This one does the same: \`${curl}\`\n\n` : ''}` +
       `**What it does, plainly**\n` +
       `- It puts weevils in one folder, \`~/weevils\`, and adds what’s missing (git, tmux, Node.js, Claude Code).\n` +
@@ -438,7 +440,7 @@ export default defineMessages({
       `- No surprise password: if one is needed, it tells you why first.\n\n` +
       `[Read the script](${scriptOf(curl)}) · Remove everything in one line: \`${UNINSTALL}\`\n\n` +
       `+++ See the details\n` +
-      `- A key just for weevils (in ~/.ssh) holds the link to your weevils: no shell, no other command.\n` +
+      (fleet ? `- The other computer can take over at the same phone address. Your GitHub vault keeps an encrypted copy of weevils.\n` : `- A key just for weevils (in ~/.ssh) holds the link to your weevils: no shell, no other command.\n`) +
       `- Node.js, the official build, checked, goes in your home folder (through Homebrew on a Mac); Claude Code comes from Anthropic’s installer.\n` +
       `- Your agents run there as you, on their own by default: in your factory, you can have them check with you before acting.\n` +
       `- weevils keeps itself up to date with signed versions. Outside your home folder, it only changes what it tells you about (system tools, starting with the computer).\n` +

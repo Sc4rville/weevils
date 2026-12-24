@@ -54,7 +54,7 @@ import { Imap } from './imap.ts'
 import { mailBridgeOn, mailConfig } from './mailbridge.ts'
 import type { Memory } from './memory.ts'
 import { quotas } from './usage.ts'
-import { JOIN_TTL, type Join } from './join.ts'
+import { INSTALL_TTL, type Join } from './join.ts'
 import { isTunnelUrl } from './tunnel-link.ts'
 import { backfillMarker } from './weevbook/backfill.ts'
 import { giveConsent, readConsent, type Consent } from './weevbook/consent.ts'
@@ -175,6 +175,7 @@ export interface SetupDeps {
   connectorOn?: () => void
   /** The one-time codes of another computer's line (server/join.ts). */
   join?: Join
+  joinAddress?: () => Promise<string | null>
   /** sshd answers here (tests replace the probe). */
   sshd?: () => Promise<boolean>
   /** « Ask me first » (the first run's link, /#do=ask): every machine's agents ask before acting from now on, as Your
@@ -1231,17 +1232,25 @@ export class Setup {
    * fleet through the relay. The original tunnel still needs a reachable SSH host. */
   private async invite(s: SetupState) {
     const join = this.deps.join
-    if (!join || !/^https:\/\/[a-zA-Z0-9.-]+(:\d+)?\/?$/.test(s.url)) return 'address' as const
-    const host = join.fleet ? new URL(s.url).hostname : joinHost(s)
+    if (!join) return 'address' as const
+    // A public relay has no SSH server. Let onboarding finish its existing,
+    // consented vault setup and never ask for the other computer's password.
+    if (join.fleet && (!vaultRemote() || !fs.existsSync(VAULT_KEY_FILE))) {
+      if (this.consented() && s.github.logged && process.env.WEEVILS_VAULT !== '0') await this.watchSync()
+      if (!vaultRemote() || !fs.existsSync(VAULT_KEY_FILE)) return 'vault' as const
+    }
+    const url = join.fleet && this.deps.joinAddress ? await this.deps.joinAddress() : s.url
+    if (!url || !/^https:\/\/[a-zA-Z0-9.-]+(:\d+)?\/?$/.test(url)) return 'address' as const
+    const host = join.fleet ? new URL(url).hostname : joinHost(s)
     if (!host) return 'address' as const
     if (!join.fleet && !(await (this.deps.sshd ?? sshdUp)())) return 'ssh' as const
     const code = join.create(`${join.fleet ? 'member' : s.machine.user}@${host}`)
-    return { code, open: () => !!join.open(code), revoke: () => join.revoke(code) }
+    return { code, url, open: () => !!join.open(code), revoke: () => join.revoke(code) }
   }
 
   private async joinCommand(s: SetupState, extra = '') {
     const pair = await this.invite(s)
-    return typeof pair === 'string' ? null : pasteLines('join', s.url, pair.code, extra)
+    return typeof pair === 'string' ? null : pasteLines('join', pair.url, pair.code, extra)
   }
 
   member(id: string, status: Member['status']) {
@@ -1254,13 +1263,13 @@ export class Setup {
   // effect only after a successful check. Adding another account leaves the preferred one alone.
   readonly connections = new Connections({
     members: () => (this.p.members ?? []).map(({ id, status, at }) => ({
-      id, status: status === 'installing' && Date.now() - at > JOIN_TTL ? 'failed' : status,
+      id, status: status === 'installing' && Date.now() - at > INSTALL_TTL ? 'failed' : status,
     })),
     pair: async () => {
       const s = await this.detect()
       const pair = await this.invite(s)
       if (typeof pair === 'string') return pair
-      return { ...pair, line: pasteLines('join', s.url, pair.code).curl }
+      return { ...pair, line: pasteLines('join', pair.url, pair.code).curl }
     },
     installed: tool => !!which(tool === 'github' ? 'gh' : tool),
     install: async tool => (await this.install(tool === 'github' ? 'gh' : tool, await this.detect())).ok,
@@ -2324,15 +2333,19 @@ export class Setup {
         return true
       }
       case 'machine': {
-        // This machine can be reached from anywhere over SSH: the other computer only needs one line, pasted there.
+        // A relay member gets vault access. A tunnel member gets a restricted SSH key.
         const cmd = await this.joinCommand(s, joinChoice(bring))
         if (cmd) {
           this.p.joining = { at: Date.now() }
           this.save()
-          const line = t.joinLine(cmd.npx, cmd.curl)
+          const line = t.joinLine(cmd.npx, cmd.curl, this.deps.join?.fleet)
           // A line that says what to bring is always shown, even right after a plain one (the person just chose).
           if (joinChoice(bring)) this.lastAsk = { brick, id: this.say(line), text: line }
           else post(line)
+          return false
+        }
+        if (this.deps.join?.fleet) {
+          post(vaultRemote() && fs.existsSync(VAULT_KEY_FILE) ? t.reachAsk(s) : t.joinVault)
           return false
         }
         // L'état de la machine vient d'être dit (accueil) : pas deux fois de suite.

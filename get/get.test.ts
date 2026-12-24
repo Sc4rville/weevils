@@ -786,12 +786,21 @@ describe('the shared script (a computer)', () => {
   })
 
   it('gives every machine its address for the phone, with no question; --no-link alone keeps a computer to itself', () => {
-    expect(bootstrap).toContain("local link=1 extra=() prompts=1 handle='' given='' opts=() CODELESS=0")
+    expect(bootstrap).toContain("local link=1 route='' extra=() prompts=1 handle='' given='' opts=() CODELESS=0")
     expect(bootstrap).toContain('--no-link) link=0; opts+=("$1") ;;')
     expect(bootstrap).not.toContain('picked')
     expect(bootstrap).not.toContain('good to know: your phone will reach this computer through a public HTTPS link')
     // The installer leaves the address to this script (its handle, the quick tunnel when the relay is out of reach).
-    expect(bootstrap).toContain('./install.sh --agent --no-link --lang "$UI_LANG" "$@"')
+    expect(bootstrap).toContain('./install.sh --agent "${route:---no-link}" --lang "$UI_LANG" "$@"')
+  })
+
+  it('gives a fresh public server a portable phone link and preserves explicit routes', () => {
+    const line = bootstrap.split('\n').find(l => l.includes('if [ "$MODE" = vps ]') && l.includes('sslip'))!
+    expect(line).toBeTruthy()
+    const after = (reach: string) => execFileSync('bash', ['-euo', 'pipefail', '-c',
+      `HOME=/nonexistent MODE=vps REACH=$1\n${line}\necho "$MODE [$REACH]"`, 'x', reach]).toString()
+    expect(after('203-0-113-5.sslip.io')).toBe('pc []\n')
+    expect(after('service.example.com')).toBe('vps [service.example.com]\n')
   })
 
   it('says what the machine is with its first request, and nothing else: its system, systemd, its own address', () => {
@@ -931,7 +940,7 @@ describe('a Mac', () => {
     expect(after('Darwin', 'url')).toBe('url [1-2-3-4.sslip.io]\n')
     expect(after('Linux', 'vps')).toBe('vps [1-2-3-4.sslip.io]\n')
     // Before the install that reads MODE.
-    expect(bootstrap.indexOf(line!)).toBeLessThan(bootstrap.indexOf('./install.sh --agent --no-link'))
+    expect(bootstrap.indexOf(line!)).toBeLessThan(bootstrap.indexOf('./install.sh --agent "${route:---no-link}"'))
   })
 
   // The page's script, run for one visitor: what the first screen shows.

@@ -226,13 +226,29 @@ export class VaultFleet {
   }
 }
 
+async function waitForLeader(vault: VaultWitness, machine: string, request: string) {
+  // Check this machine's own deploy key before enrolling the first machine.
+  await vault.heads()
+  const url = fs.readFileSync(request, 'utf8').trim()
+  const until = Date.now() + 2_400_000
+  for (;;) {
+    const response = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: machine }),
+      redirect: 'error', signal: AbortSignal.timeout(15_000) }).catch(() => null)
+    const answer = await response?.text().catch(() => '')
+    if (response?.status === 200 && answer?.trim() === 'ready') break
+    if ((response && response.status !== 202 && response.status !== 502 && response.status !== 504) || Date.now() > until)
+      throw new Error('activation_failed')
+    await new Promise(resolve => setTimeout(resolve, 2000))
+  }
+}
+
 async function main() {
-  const [cmd, arg, me] = process.argv.slice(2)
+  const [cmd, arg, extra] = process.argv.slice(2)
   const o = location(), vault = new VaultWitness(o)
   if (cmd === 'bootstrap') { console.log(JSON.stringify(await vault.bootstrap(arg))); return }
   if (cmd === 'seed') { await vault.seed(); return }
   if (cmd === 'pack') { console.log(JSON.stringify(await vault.prepare(arg))); return }
-  if (cmd === 'take') { console.log(JSON.stringify(await vault.take(arg, me))); return }
+  if (cmd === 'take') { console.log(JSON.stringify(await vault.take(arg, extra))); return }
   const syncProjects = (repos: Record<string, string>) => {
     const pending = cloneProjects(o.projects, repos)
     fs.writeFileSync(path.join(o.data, 'lead/pending.json'), JSON.stringify(pending), { mode: 0o600 })
@@ -249,27 +265,11 @@ async function main() {
     return
   }
   if (['join', 'verify', 'projects'].includes(cmd)) {
-    if (cmd === 'join' && me) {
-      // Check this machine's own deploy key before enrolling the first machine.
-      await vault.heads()
-      const url = fs.readFileSync(me, 'utf8').trim()
-      const until = Date.now() + 2_400_000
-      for (;;) {
-        const response = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: arg }),
-          redirect: 'error', signal: AbortSignal.timeout(15_000) }).catch(() => null)
-        const answer = await response?.text().catch(() => '')
-        if (response?.status === 200 && answer?.trim() === 'ready') break
-        if ((response && response.status !== 202 && response.status !== 502 && response.status !== 504) || Date.now() > until)
-          throw new Error('activation_failed')
-        await new Promise(resolve => setTimeout(resolve, 2000))
-      }
-    }
+    if (cmd === 'join' && extra) await waitForLeader(vault, arg, extra)
     const t = await vault.read(true)
-    const m = await readIndex(vault.o, t.state)
-    if (cmd === 'verify') {
-      await restoreSnapshot(vault.o, t.state, true)
-      return
-    }
+    // Authenticate every pack before the new service can enter an election.
+    const m = cmd === 'projects' ? await readIndex(vault.o, t.state) : await restoreSnapshot(vault.o, t.state, true)
+    if (cmd === 'verify') return
     if (cmd === 'join') {
       const r = await restoreVault({ dir: path.join(o.data, 'weevbook'), staging: path.join(o.data, 'vault.git'), remote: o.remote, key: o.key, ssh: o.ssh, machine: arg })
       if (r.differ.length) throw new Error('divergent_journals')

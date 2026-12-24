@@ -143,6 +143,9 @@ _weevils_get() {
   # A Mac is never a server (Caddy and --domain are Linux only): a server's settings, from a setup decided before the
   # machine said what it is, take a computer's way instead, with a link of its own for the phone.
   if [ "$OS" = Darwin ] && [ "$MODE" = vps ]; then MODE=pc REACH=''; fi
+  # The generated server name points permanently at one IP. A fresh server
+  # should get the same portable phone link as a laptop. Keep explicit routes.
+  if [ "$MODE" = vps ] && [[ "$REACH" =~ ^[0-9a-fA-F-]+\.sslip\.io$ ]] && [ ! -e "$HOME/.config/weevils/env" ]; then MODE=pc REACH=''; fi
   # The installer's step titles, the only lines that leave this machine.
   TITLES=@TITLES@
 

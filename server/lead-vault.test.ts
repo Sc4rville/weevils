@@ -161,3 +161,23 @@ it('uploads large changes without moving the lease and sends only the delta on t
   await b.take(tip.tip, 'b')
   expect(fs.readFileSync(path.join(b.o.data, 'reports/sample.bin')).equals(sample)).toBe(true)
 }, 30000)
+
+it('publishes the first lease already held and resumes only its own interrupted activation', async () => {
+  const a = member('first')
+  put(a.o.data, 'boss/ledger.json', 'before activation')
+  const ticket = await a.bootstrap('first')
+  expect(await a.read(true)).toMatchObject({ holder: 'first', term: 1, tip: ticket.tip })
+  expect(await a.bootstrap('first')).toMatchObject({ tip: ticket.tip })
+  await expect(member('another').bootstrap('first')).rejects.toThrow()
+  const changed = await a.publish(ticket, 'first', ticket.state)
+  await expect(a.bootstrap('first')).rejects.toThrow()
+  expect((await a.read(true)).tip).toBe(changed.tip)
+}, 30_000)
+
+it('two first installs racing for one vault can only publish one initial state', async () => {
+  const a = member('one'), b = member('two')
+  const pair = await Promise.allSettled([a.bootstrap('one'), b.bootstrap('two')])
+  expect(pair.filter(r => r.status === 'fulfilled')).toHaveLength(1)
+  const expected = pair[0].status === 'fulfilled' ? 'one' : 'two'
+  expect(await a.read(true)).toMatchObject({ term: 1, holder: expected })
+}, 30_000)

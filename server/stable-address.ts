@@ -85,7 +85,10 @@ export class StableAddress {
     this.stop()
     this.backup = null
     // A private relay can map its handle to the existing public origin at its HTTPS proxy.
-    const alias = this.d.env().WEEVILS_LEAD_VAULT === '1' && !!this.d.env().WEEVILS_LINK_RELAY
+    const env = this.d.env()
+    // A configured pair can already serve the first machine before anyone joins.
+    const alias = !!env.WEEVILS_LINK_RELAY && (env.WEEVILS_LEAD_VAULT === '1' ||
+      !!(env.WEEVILS_LINK_RELAY_ALT && env.WEEVILS_LINK_TOKEN_ALT))
     const o = {
       relay: this.relay(),
       handle,
@@ -101,7 +104,6 @@ export class StableAddress {
     this.link = make(o).start()
     // Both endpoints get a live connection. A managed front door polls /api/lead/door
     // and can lose either relay without requiring any new DNS or leader election.
-    const env = this.d.env()
     const second = env.WEEVILS_LINK_RELAY_ALT?.trim()?.replace(/\/+$/, '')
     const secondToken = env.WEEVILS_LINK_TOKEN_ALT?.trim()
     if (alias && second && second !== o.relay && secondToken && handle === env.WEEVILS_LINK_HANDLE) {

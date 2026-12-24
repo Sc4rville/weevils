@@ -20,7 +20,7 @@ cleanup() {
 }
 trap cleanup EXIT
 docker network create --internal "$net" >/dev/null
-WEEVILS_COPY_MACHINE=first scripts/test-copy.sh up "$hub" 46231
+WEEVILS_COPY_ORCHESTRATOR=1 WEEVILS_COPY_MACHINE=first scripts/test-copy.sh up "$hub" 46231
 WEEVILS_COPY_MACHINE=second scripts/test-copy.sh up "$pc" 46233
 docker run -d --name "$edge" --network "$net" --network-alias relay.example.test -w /tmp weevils-test-copy:1 sleep infinity >/dev/null
 docker cp server "$edge:/tmp/server"
@@ -62,7 +62,7 @@ for name in "$hub" "$pc"; do
   docker network disconnect bridge "weevils-copy-$name"
   dir=$WEEVILS_TEST_COPIES/$name
   mkdir -p "$dir/.config/weevils" "$dir/.local/share/weevils"
-  printf '%s\n' WEEVILS_LEAD=1 WEEVILS_LEAD_VAULT=1 WEEVILS_DISCOVER=0 WEEVILS_LINK_REPORT=0 >"$dir/.config/weevils/env"
+  printf '%s\n' WEEVILS_DISCOVER=0 WEEVILS_LINK_REPORT=0 >"$dir/.config/weevils/env"
   echo '{"remote":"git://relay.example.test/store.git"}' >"$dir/.config/weevils/vault.json"
 done
 a=$WEEVILS_TEST_COPIES/$hub
@@ -73,12 +73,11 @@ token=$(docker exec "$edge" curl -sf -d '{"handle":"mobile"}' http://127.0.0.1:4
 printf '%s\n' WEEVILS_LINK_HANDLE=mobile "WEEVILS_LINK_TOKEN=$first_token" WEEVILS_LINK_RELAY=http://relay.first.example.test:4183 "WEEVILS_LINK_TOKEN_ALT=$token" WEEVILS_LINK_RELAY_ALT=http://relay.example.test:4183 WEEVILS_PUBLIC_URL=https://app.example.test >>"$a/.config/weevils/env"
 printf 'phone-code-123' >"$a/.config/weevils/secret"
 openssl rand -base64 32 >"$a/.config/weevils/vault.key"
-cp "$a/.config/weevils/vault.key" "$b/.config/weevils/vault.key"
+
 if [ "${WEEVILS_COPY_LARGE:-0}" = 1 ]; then
   mkdir -p "$a/.local/share/weevils/reports"
   dd if=/dev/urandom bs=1048576 count=384 > "$a/.local/share/weevils/reports/large.bin" 2>/dev/null
 fi
-docker exec "weevils-copy-$hub" node server/lead-vault.ts seed
 docker exec "weevils-copy-$hub" node --input-type=module -e '
 import {recoveryCode} from "./server/weevbook/vault.ts"
 import {location} from "./server/lead-vault.ts"
@@ -89,9 +88,27 @@ wait_for() {
   for i in $(seq 1 240); do if "$@" >/dev/null 2>&1; then return; fi; sleep 1; done
   echo "timeout: $1"; return 1
 }
-wait_for phone lead/door
+wait_for phone me
 phone login -c /tmp/jar -d '{"secret":"phone-code-123"}' | jq -e .ok
 phone snapshot | jq -e '.machines[0].id=="first"'
+# Real Connections flow, including a signed-in device, without sshd. The separate
+# blank-image test exercises the installer. Here both app bundles are already built.
+phone connections -d '{"id":"machine","action":"connect"}' >/dev/null
+invite() { phone connections | jq -er '.[] | select(.id=="machine") | .step.line // empty' ; }
+wait_for invite
+code=$(invite | awk '{print $NF}')
+test ! -e "$a/.local/share/weevils/lead/core.git"
+pub="ssh-ed25519 $(openssl rand -base64 48)"
+reply=$(phone "join/$code" --data-urlencode id=second --data-urlencode "key=$pub" --data-urlencode "vault=$pub")
+grep -qx 'activate=1' <<<"$reply"
+id=$(sed -n 's/^id=//p' <<<"$reply")
+sed -n 's/^vault_key=//p' <<<"$reply" >"$b/.config/weevils/vault.key"
+printf '%s\n' WEEVILS_LEAD=1 WEEVILS_LEAD_VAULT=1 >>"$b/.config/weevils/env"
+activated() { phone "join/$code/activate" --data-urlencode "id=$id" | grep -qx ready; }
+wait_for activated
+grep -qx WEEVILS_LEAD=1 "$a/.config/weevils/env"
+docker exec "$edge" git --git-dir=/tmp/store.git rev-parse --verify refs/core/state >/dev/null
+echo 'PASS second connection activated the first leader with no manual seed'
 primary_ok() { phone lead/door -D - | grep -qi 'x-test-relay: first.example.test'; }
 wait_for primary_ok
 docker kill "$primary" >/dev/null

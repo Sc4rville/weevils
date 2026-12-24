@@ -143,12 +143,17 @@ main() {
   # The installer itself, piped as everywhere else (WEEVILS_INSTALL_SH: a local copy, for tests). When it stops, it
   # writes why in $fail (line 1: the sentence, line 2: the command that fixes it), and your weevils hears it: weevboss
   # says in its thread that this computer did not install, and why, instead of waiting for it.
-  local fail rc=0
+  local fail request='' rc=0
   fail=$(mktemp)
+  if [ "$fleet" = 1 ] && [ "$(field activate)" = 1 ]; then
+    request=$(mktemp)
+    printf '%s\n' "$base/api/join/$code/activate" >"$request"
+  fi
   {
     if [ -n "${WEEVILS_INSTALL_SH:-}" ]; then cat "$WEEVILS_INSTALL_SH"
     else curl -fsSL https://raw.githubusercontent.com/Sc4rville/weevils/"$channel"/install.sh; fi
-  } | WEEVILS_JOIN=1 WEEVILS_JOIN_FLEET=$fleet WEEVILS_JOIN_CHANNEL=$channel WEEVILS_TUNNEL_PORT=$port WEEVILS_FAIL_FILE=$fail bash -s -- --yes --lang "$lang" "${role[@]}" --machine "$id" ${ask_flag[@]+"${ask_flag[@]}"} || rc=$?
+  } | WEEVILS_JOIN=1 WEEVILS_JOIN_REQUEST=$request WEEVILS_JOIN_FLEET=$fleet WEEVILS_JOIN_CHANNEL=$channel WEEVILS_TUNNEL_PORT=$port WEEVILS_FAIL_FILE=$fail bash -s -- --yes --lang "$lang" "${role[@]}" --machine "$id" ${ask_flag[@]+"${ask_flag[@]}"} || rc=$?
+  [ -z "$request" ] || rm -f "$request"
   if [ "$rc" != 0 ]; then
     local why fix
     why=$(sed -n 1p "$fail" 2>/dev/null); fix=$(sed -n 2p "$fail" 2>/dev/null)

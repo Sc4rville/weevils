@@ -32,7 +32,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { VaultFleet } from './lead-vault.ts'
+import { firstMember, VaultFleet } from './lead-vault.ts'
 import { LEAD, VAULT_FLEET, fleetTicket, CLAUDE_DIR, CODEX_DIR, CONFIG_DIR, CONFIG_FILE, DATA_DIR, MADE_PAGES_DIR, DIST_DIR, NEXT_DIST_DIR, HOME, HOOK_PORT, HOST, INBOX_DIR, KILL_AFTER_MS, MACHINE, ORCHESTRATOR, ORCH_DIR, PORT, PROJECTS_DIR, PROJECT_ROOTS, PUBLIC_URL, setPublicUrl, WEEVBOOK, WEEVBOOK_DIR, CONNECTOR, WEEVBOOK_HUB, THREADS, VAULT_DEPLOY_KEY, VAULT_KEY_FILE, VAULT_STAGING, vaultRemote } from './config.ts'
 import { openaiKey, transcribe } from './transcribe.ts'
 import { addChunk, clip, cue, finishUpload, logMarks, newShortcutToken, shortcutAuthed, shortcutToken, speakStream, voiceTurn } from './voicepipe.ts'
@@ -330,15 +330,14 @@ if (!LOCAL_TOKEN) throw new Error(`${LOCAL_TOKEN_FILE}: unreadable local token, 
 configureLocalAuth({ token: LOCAL_TOKEN, jailed: (socket) => jailedPeer(socket) })
 // The core on every machine, one leader (docs/project/core-everywhere.md, WEEVILS_LEAD=1). Off: null, and weevilsd is
 // what it always was.
-const fleet = VAULT_FLEET ? new VaultFleet(fleetTicket) : undefined
-const lead: Lead | null = LEAD.on
-  ? new Lead({
+let fleet = VAULT_FLEET ? new VaultFleet(fleetTicket) : undefined
+const makeLead = () => new Lead({
       fleet, me: MACHINE.id, role: LEAD.role, term: LEAD.term, dataDir: DATA_DIR, configDir: CONFIG_DIR, hubAlias: LEAD.hubAlias, localToken: LOCAL_TOKEN, port: PORT,
       peers: () => membersFrom({ remotes: remotesIn(CONFIG_FILE), dataDir: DATA_DIR, hubAlias: LEAD.hubAlias, tokenFile: (id) => remoteTokenFile(id) }),
       canLead: () => fs.existsSync(path.join(DIST_DIR, 'index.html')) && fs.existsSync(path.join(NEXT_DIST_DIR, 'index.html')),
       prefer: (process.env.WEEVILS_LEAD_PREFER ?? '').split(',').map((x) => x.trim()).filter(Boolean),
     })
-  : null
+let lead = LEAD.on ? makeLead() : null
 if (lead) {
   console.log(`[lead] ${MACHINE.id}: ${LEAD.role}, term ${LEAD.term} (${LEAD.why})`)
   // The hub lets the other members reach its core through their tunnel (their SSH key's permitopen).
@@ -373,8 +372,13 @@ try {
 
 const hints = new Hints(DATA_DIR)
 // Another computer from one line (server/join.ts): its one-time codes, and the key each one lets in.
+// Re-evaluate on every invitation: onboarding can finish vault setup while
+// this daemon is running. Explicit SSH, private and local routes stay private.
+const canEnroll = () => ORCHESTRATOR && !LEAD.on && process.env.WEEVILS_LEAD !== '0' &&
+  !!vaultRemote() && fs.existsSync(VAULT_KEY_FILE) &&
+  !!process.env.WEEVILS_LINK_HANDLE && !!process.env.WEEVILS_LINK_TOKEN && PUBLIC_URL.startsWith('https://')
 const join = new Join({
-  fleet: VAULT_FLEET,
+  fleet: () => !!fleet || canEnroll(),
   file: path.join(DATA_DIR, 'join.json'), authorizedKeys: path.join(HOME, '.ssh', 'authorized_keys'), service: path.join(HOME, '.local', 'bin', 'weevils-service'),
   remotes: () => remotesIn(CONFIG_FILE), machineIds: () => w.snapshot().machines.map((m) => m.id), ...(LEAD.on ? { corePort: PORT } : {}),
 })
@@ -823,6 +827,15 @@ const address = new StableAddress({
   // The version report its relay's operator sees (server/relay-installs.ts); WEEVILS_LINK_REPORT=0 keeps it here.
   report: () => installReport(),
 })
+const activate = firstMember(MACHINE.id, writeConfig, ticket => {
+  // Already the sole orchestrator. Install the same guard, renewals and write
+  // barrier as on a normal promotion without interrupting the phone or jobs.
+  Object.assign(LEAD, { on: true, role: 'leader', term: ticket.term, why: 'vault' })
+  fleet = new VaultFleet(ticket)
+  lead = makeLead()
+  lead.start()
+  return fleet
+}, () => canEnroll() && address.status().state === 'online')
 if (!LEAD.on || ORCHESTRATOR) void address.start().catch((e) => console.error('[address]', (e as Error).message))
 // The person's own files (server/own-files.ts): on anyone's install but the author's, their weevils' code too.
 const ownDirs = (): OwnDirs => (isAuthor() ? {} : { code: path.resolve(import.meta.dirname, '..') })
@@ -2445,7 +2458,7 @@ const server = http.createServer((req, res) => withLang(requestLang(req), async 
     // A computer bringing its conversations: its one-time code is its key, not the access code (server/bring.ts).
     if (url.pathname.startsWith('/api/bring') && (url.pathname === '/api/bring.sh' || url.pathname.startsWith('/api/bring/pc/')) && (await bring.pcRoute(req, res, url.pathname))) return
     // Another computer joining from its line: the one-time code is its key (server/join.ts).
-    if (ORCHESTRATOR && url.pathname.startsWith('/api/join') && (await joinRoute(req, res, url.pathname, { join, machine: MACHINE.id, lang: installationLang(), ask: askPermissions(), onJoined: machineJoined, onMember: (id, status) => setup.member(id, status), onFailed: machineJoinFailed, vault: joinVault }))) return
+    if (ORCHESTRATOR && url.pathname.startsWith('/api/join') && (await joinRoute(req, res, url.pathname, { join, machine: MACHINE.id, lang: installationLang(), ask: askPermissions(), onJoined: machineJoined, onMember: (id, status) => setup.member(id, status), onFailed: machineJoinFailed, vault: joinVault, activate: VAULT_FLEET ? undefined : activate }))) return
     const site = SITE_RE.exec(url.pathname)
     if (site && req.method === 'GET') return serveSite(res, site[1], site[2], site[3])
     // Le Raccourci Siri n'a pas de cookie : son jeton personnel n'ouvre que le tour de parole et le son qui va avec.

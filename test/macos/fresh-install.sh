@@ -451,7 +451,7 @@ if [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-host
     set -e
     "$svc" stop >/dev/null 2>&1 || true
     local fixture_node="$HOME/.local/share/weevils/node/bin/node"
-    "$fixture_node" test/fleet/join.mjs seed "$work/fleet"
+    "$fixture_node" test/fleet/join.mjs init "$work/fleet"
     # Keep the fixture node outside the PATH on which the installer looks for dependencies.
     cp "$fixture_node" "$work/fixture-node"
     for old in "$HOME/weevils" "$HOME/.config/weevils" "$HOME/.local/share/weevils"; do
@@ -463,7 +463,7 @@ if [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-host
   join_rc=$?
   mask <"$work/join.log" >"$out/join.log"
   tail -12 "$out/join.log"
-  check "one line installs tools, clones a project and follows the leader" [ "$join_rc" = 0 ]
+  check "one line installs tools, clones a project, follows and takes over the phone route" [ "$join_rc" = 0 ]
 fi
 
 [ -z "${get_pid:-}" ] || kill "$get_pid" 2>/dev/null || true

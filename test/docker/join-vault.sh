@@ -19,7 +19,7 @@ git archive HEAD | tar -C "$dest/source" -xf -
 git -C "$dest/source" init -q
 git -C "$dest/source" add .
 git -C "$dest/source" -c user.name=test -c user.email=user@example.com commit -qm fixture
-node test/fleet/join.mjs seed "$dest/fixture"
+node test/fleet/join.mjs init "$dest/fixture"
 docker exec -w /copy/source "weevils-copy-$name" bash -c '
   for x in git ssh tmux gh claude node codex; do if command -v "$x"; then exit 1; fi; done
   unset WEEVILS_MACHINE WEEVILS_ORCHESTRATOR WEEVILS_HOST WEEVILS_PORT WEEVILS_HOOK_PORT

@@ -3,7 +3,9 @@
 //
 //   curl -fsSL https://<this weevils>/api/join.sh | bash -s <code>
 //
-// server/join.sh, run there, makes an SSH key of its own and sends it with the computer's name to POST /api/join/<code>:
+// A standalone machine with a phone relay and a vault becomes the first leader when
+// the joining installer has built both apps and reached the vault. No SSH listener.
+// On installations using the original tunnel, server/join.sh makes an SSH key of its own and sends it with the computer's name to POST /api/join/<code>:
 // the one-time code is its only credential (192 random bits, one use, one hour, only its SHA-256 kept). This side writes
 // that key into ~/.ssh/authorized_keys, held to the reverse tunnel's one port and to registering that one machine (a
 // forced `weevils-service remote-shell <id> <port>`: no shell, no other command, no other forward), and answers where to
@@ -41,6 +43,8 @@ export interface JoinCode {
   /** When that computer's installer said it stopped (once per code). */
   failed?: number
   installed?: number
+  fleet?: boolean
+  shared?: boolean
 }
 
 /** What join.sh may say of a failed install: one line, no control characters, no backquote (it is shown as code). */
@@ -65,7 +69,7 @@ export interface JoinDeps {
   /** This machine's weevilsd port, opened to the computer's tunnel too (its core may lead one day). */
   corePort?: number
   /** Vault elections and an outbound relay work even with no incoming SSH. */
-  fleet?: boolean
+  fleet?: boolean | (() => boolean)
   now?: () => number
 }
 
@@ -173,7 +177,28 @@ export class Join {
     this.d = d
   }
 
-  get fleet() { return !!this.d.fleet }
+  get fleet() { return typeof this.d.fleet === 'function' ? this.d.fleet() : !!this.d.fleet }
+
+  // A spent code may only complete the same member's installation. Poll in
+  // short requests so the first encrypted upload can outlast the relay timeout.
+  private attempts = new Map<string, number>()
+  shared(code: string) {
+    const codes = this.read()
+    const c = codes.find(x => x.hash === sha(code))
+    if (c?.used && c.fleet) { c.shared = true; this.write(codes) }
+  }
+  activate(code: string, id: string, start: () => Promise<void>) {
+    const hash = sha(code)
+    const codes = this.read()
+    const c = codes.find(x => x.hash === hash)
+    if (!c?.shared || c.used?.id !== id || c.failed || c.installed) return 404
+    for (const k of this.attempts.keys()) if (!codes.some(x => x.hash === k)) this.attempts.delete(k)
+    if (!this.attempts.has(hash)) {
+      this.attempts.set(hash, 202)
+      void Promise.resolve().then(start).then(() => this.attempts.set(hash, 200), () => this.attempts.set(hash, 503))
+    }
+    return this.attempts.get(hash)!
+  }
 
   private now = () => (this.d.now ?? Date.now)()
   private busy = (port: number) => (this.d.busy ?? portBusy)(port)
@@ -189,8 +214,8 @@ export class Join {
   private read(): JoinCode[] {
     try {
       const codes = (JSON.parse(fs.readFileSync(this.d.file, 'utf8')) as { codes?: JoinCode[] }).codes ?? []
-      // Spent or expired codes go; a used one stays an hour (its port stays reserved while the install runs there).
-      return codes.filter((c) => this.now() - (c.used?.at ?? c.at) < JOIN_TTL)
+      // Intel builds can take over an hour. Only the completion receipt gets extra time.
+      return codes.filter((c) => this.now() - (c.used?.at ?? c.at) < (c.used && c.fleet ? 3 : 1) * JOIN_TTL)
     } catch {
       return []
     }
@@ -211,7 +236,7 @@ export class Join {
     // Never a leading dash: the line is `bash -s <code>`, and bash would read it as one of its own options.
     let code = crypto.randomBytes(24).toString('base64url')
     while (code.startsWith('-')) code = crypto.randomBytes(24).toString('base64url')
-    codes.push({ hash: sha(code), at: this.now(), target, port: freePort(this.d.remotes(), [...codes.map((c) => c.port), ...keyPorts(this.keys())], this.busy) })
+    codes.push({ hash: sha(code), fleet: this.fleet, at: this.now(), target, port: freePort(this.d.remotes(), [...codes.map((c) => c.port), ...keyPorts(this.keys())], this.busy) })
     this.write(codes)
     return code
   }
@@ -258,7 +283,7 @@ export class Join {
     const codes = this.read()
     const h = CODE_RE.test(code) ? sha(code) : ''
     const c = codes.find((x) => !x.used && x.hash === h)
-    if (!c) return { ok: false, why: 'expired' }
+    if (!c || !!c.fleet !== this.fleet) return { ok: false, why: 'expired' }
     const blob = key.split(' ')[1]
     if (this.fleet) {
       // The key names this member consistently without opening a tunnel or granting shell access.
@@ -302,6 +327,7 @@ export interface JoinRouteCtx {
   hostKeys?: (host: string) => string[]
   /** Its key is in: it is shown at once (connecting), on its tunnel port. */
   onJoined: (id: string, port: number) => void
+  activate?: () => Promise<void>
   /** Vault members have no tunnel. A receipt proves installation only. */
   onMember?: (id: string, status: 'installing' | 'installed' | 'failed') => void
   /** That computer's installer stopped: why, in one sentence, and the command that fixes it (may be empty). */
@@ -324,7 +350,7 @@ export async function joinRoute(req: http.IncomingMessage, res: http.ServerRespo
     text(200, fs.readFileSync(new URL('./join.sh', import.meta.url), 'utf8').replace('__BASE__', `${proto}://${host}`))
     return true
   }
-  const m = /^\/api\/join\/([A-Za-z0-9_-]{1,80})(\/failed|\/installed)?$/.exec(pathname)
+  const m = /^\/api\/join\/([A-Za-z0-9_-]{1,80})(\/failed|\/installed|\/activate)?$/.exec(pathname)
   if (!m || req.method !== 'POST') return false
   const chunks: Buffer[] = []
   let size = 0
@@ -335,6 +361,11 @@ export async function joinRoute(req: http.IncomingMessage, res: http.ServerRespo
   }
   const form = new URLSearchParams(Buffer.concat(chunks).toString('utf8'))
   // join.sh, after install.sh stopped on that computer: weevboss's thread says it rather than waiting for it.
+  if (m[2] === '/activate') {
+    if (!ctx.activate) return text(404, 'expired\n'), true
+    const status = ctx.join.activate(m[1], form.get('id') ?? '', ctx.activate)
+    return text(status, status === 200 ? 'ready\n' : 'pending\n'), true
+  }
   if (m[2] === '/installed') {
     const id = form.get('id') ?? ''
     if (!ctx.join.installed(m[1], id)) return text(404, 'expired\n'), true
@@ -353,8 +384,8 @@ export async function joinRoute(req: http.IncomingMessage, res: http.ServerRespo
   const r = ctx.join.use(m[1], form.get('id') ?? '', form.get('key') ?? '')
   if (!r.ok) return text(r.why === 'bad' ? 400 : 404, `${r.why}\n`), true
   const host = r.target.slice(r.target.indexOf('@') + 1)
-  console.log(`[join] ${r.id}: key authorized, tunnel port ${r.port}`)
-  if (!ctx.join.fleet) ctx.onJoined(r.id, r.port)
+  const fleet = ctx.join.fleet
+  if (!fleet) ctx.onJoined(r.id, r.port)
   const lines = [`id=${r.id}`, `port=${r.port}`, `target=${r.target}`, `alias=weevils-${slugId(ctx.machine) || 'main'}`, `lang=${ctx.lang === 'fr' ? 'fr' : 'en'}`, ...(ctx.ask === undefined ? [] : [`ask=${ctx.ask ? 1 : 0}`]), ...(ctx.hostKeys ?? knownHosts)(host).map((k) => `known=${k}`)]
   // The vault, when there is one: never a reason for the join to fail.
   const pub = (form.get('vault') ?? '').trim()
@@ -365,11 +396,15 @@ export async function joinRoute(req: http.IncomingMessage, res: http.ServerRespo
       console.log(`[join] ${r.id}: vault given`)
     }
   }
-  if (ctx.join.fleet) {
+  if (fleet) {
     if (!lines.some(line => line.startsWith('vault_key='))) {
       ctx.join.failed(m[1], r.id)
       ctx.onMember?.(r.id, 'failed')
       return text(503, 'vault unavailable\n'), true
+    }
+    if (ctx.activate) {
+      ctx.join.shared(m[1])
+      lines.push('activate=1')
     }
     ctx.onMember?.(r.id, 'installing')
     lines.push('fleet=1')

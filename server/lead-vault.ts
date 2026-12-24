@@ -45,10 +45,10 @@ export class VaultWitness {
   }
   // Upload large changes outside the lease queue. Never read this scratch ref as
   // state. Overlapping uploads can only make the final compare-and-swap fail.
-  async prepare(previous: string) {
+  async prepare(previous?: string) {
     const state = await snapshot(this.o, previous)
     if (state === previous) return { state, uploaded: false }
-    const before = new Set((await readIndex(this.o, previous)).packs.map(p => p.blob))
+    const before = new Set(previous ? (await readIndex(this.o, previous)).packs.map(p => p.blob) : [])
     const { packs } = await readIndex(this.o, state)
     const bytes = packs.reduce((n, p) => before.has(p.blob) ? n : n + p.parts.reduce((sum, x) => sum + x.length, 0), 0)
     const uploaded = bytes >= 1 << 20
@@ -68,6 +68,9 @@ export class VaultWitness {
     const tree = await mktree(staging, ['100644 blob ' + id + '\tl'])
     const tip = await text(staging, ['commit-tree', tree, '-m', 'lease'], { env: NEUTRAL })
     const changed = old?.state !== state
+    // Remember the exact first encrypted commit before sending it. If the reply is
+    // lost, only this install can resume its own unfinished first publication.
+    if ((!old && take) || old?.asked === 0 && !take && old.term === 1) await git(staging, ['update-ref', 'refs/local/initial', tip])
     const asked = Date.now()
     await git(staging, [...push, '--atomic', '--force-with-lease=' + LEASE + ':' + (old?.tip ?? ''),
       ...(changed ? ['--force-with-lease=' + STATE + ':' + (old?.state ?? '')] : []),
@@ -76,6 +79,25 @@ export class VaultWitness {
       { env: this.env(), timeoutMs: old ? LEASE_MS - MARGIN_MS : 900_000 })
     await git(staging, ['update-ref', 'refs/local/state', state])
     return { ...record, asked, tip }
+  }
+  async heads() {
+    await openStaging(this.o.staging)
+    return text(this.o.staging, ['ls-remote', this.o.remote, LEASE, STATE], { env: this.env(), timeoutMs: 30_000 })
+  }
+  async bootstrap(me: string) {
+    // A standalone install must never adopt, empty or overwrite an existing fleet.
+    // Upload large packs before starting the first lease clock.
+    let first: Ticket
+    if (await this.heads()) {
+      first = await this.read(true)
+      if (first.term !== 1 || first.holder !== me ||
+          first.tip !== await text(this.o.staging, ['rev-parse', 'refs/local/initial'])) throw new Error('fleet_exists')
+    } else {
+      const { state, uploaded } = await this.prepare()
+      first = await this.publish(null, me, state, true, uploaded)
+      if ((await this.read(true)).tip !== first.tip) throw new Error('lease_changed')
+    }
+    return first
   }
   async seed() {
     await openStaging(this.o.staging)
@@ -87,6 +109,32 @@ export class VaultWitness {
     await restoreSnapshot(this.o, cur.state)
     return this.publish(cur, me, cur.state, true)
   }
+}
+
+// The first machine is already serving the app. Keep it running and start fencing
+// its writes before admitting a second one. Concurrent installers share one attempt.
+export function firstMember(me: string, persist: (changes: Record<string, string>) => void,
+  start: (ticket: Ticket) => VaultFleet, ready: () => boolean) {
+  let pending: Promise<void> | undefined
+  let active: VaultFleet | undefined
+  async function activate() {
+    if (!active) {
+      if (!ready()) throw new Error('fleet_unavailable')
+      const { stdout } = await promisify(execFile)(process.execPath, [worker, 'bootstrap', me], { timeout: 1_800_000 })
+      const first: Ticket = JSON.parse(stdout)
+      if (!ready() || first.holder !== me || first.term !== 1) throw new Error('fleet_unavailable')
+      // Refresh even after a slow upload or an interrupted first attempt. CAS
+      // fences the original machine before we enable elections across restarts.
+      const vault = new VaultWitness(location())
+      const ticket = await vault.publish({ ...first, asked: 0 }, me, first.state)
+      if (Date.now() >= ticket.asked + LEASE_MS - MARGIN_MS) throw new Error('lease_ended')
+      persist({ WEEVILS_LEAD_VAULT: '1', WEEVILS_LEAD: '1', WEEVILS_WEEVBOOK_HUB: '0' })
+      active = start(ticket)
+    }
+    // Include edits acknowledged while the first snapshot was being packed.
+    await active.checkpoint()
+  }
+  return () => pending ??= activate().finally(() => { pending = undefined })
 }
 
 // A candidate must observe the exact same immutable commit for the full quiet window.
@@ -181,6 +229,7 @@ export class VaultFleet {
 async function main() {
   const [cmd, arg, me] = process.argv.slice(2)
   const o = location(), vault = new VaultWitness(o)
+  if (cmd === 'bootstrap') { console.log(JSON.stringify(await vault.bootstrap(arg))); return }
   if (cmd === 'seed') { await vault.seed(); return }
   if (cmd === 'pack') { console.log(JSON.stringify(await vault.prepare(arg))); return }
   if (cmd === 'take') { console.log(JSON.stringify(await vault.take(arg, me))); return }
@@ -200,6 +249,21 @@ async function main() {
     return
   }
   if (['join', 'verify', 'projects'].includes(cmd)) {
+    if (cmd === 'join' && me) {
+      // Check this machine's own deploy key before enrolling the first machine.
+      await vault.heads()
+      const url = fs.readFileSync(me, 'utf8').trim()
+      const until = Date.now() + 2_400_000
+      for (;;) {
+        const response = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: arg }),
+          redirect: 'error', signal: AbortSignal.timeout(15_000) }).catch(() => null)
+        const answer = await response?.text().catch(() => '')
+        if (response?.status === 200 && answer?.trim() === 'ready') break
+        if ((response && response.status !== 202 && response.status !== 502 && response.status !== 504) || Date.now() > until)
+          throw new Error('activation_failed')
+        await new Promise(resolve => setTimeout(resolve, 2000))
+      }
+    }
     const t = await vault.read(true)
     const m = await readIndex(vault.o, t.state)
     if (cmd === 'verify') {

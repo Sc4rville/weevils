@@ -1889,7 +1889,7 @@ main() {
   build
   if [ "$FLEET_JOIN" = 1 ]; then
     local result=0
-    WEEVILS_PROJECTS="$("$DIR/server/weevils-service" config get WEEVILS_PROJECTS)" node "$DIR/server/lead-vault.ts" join "$MACHINE" || result=$?
+    WEEVILS_PROJECTS="$("$DIR/server/weevils-service" config get WEEVILS_PROJECTS)" node "$DIR/server/lead-vault.ts" join "$MACHINE" "${WEEVILS_JOIN_REQUEST:-}" || result=$?
     if [ "$result" = 3 ]; then
       if [ "$L" = fr ]; then info "Certains projets attendent la connexion GitHub sur cet ordinateur."
       else info "Some projects need GitHub sign-in on this computer."; fi

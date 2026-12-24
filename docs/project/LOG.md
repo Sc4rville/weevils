@@ -4,6 +4,8 @@
 
 ## 2026-12
 
+- 2026-12-24 · Second-machine installation activates vault election and the same phone relay. Disposable Linux copies kept the login and restored 400 MiB after both machines stopped. T-11, r1526, b3f2a8b4.
+
 - 2026-12-23 · A standby clones each GitHub project once, even when the leader has several worktrees. It reuses existing local clones. T-11, D-93.
 
 - 2026-12-23 · First launch and Settings share a model-free Connections screen. One-time machine pairing, account sign-in and verified keys work before chat (D-92, T-3, 743f9ba9).

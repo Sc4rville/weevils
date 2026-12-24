@@ -1,6 +1,6 @@
 # Status
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
-_Updated 2026-12-23 by Codex · Connections (743f9ba9)_
+_Updated 2026-12-24 by Codex · Automatic activation (b3f2a8b4)_
 **Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 ## Now
 - The new interface serves the compact sidebar. The running server includes queue attribution and adaptive reasoning. The timer still needs the signed updater fix. Check the two apps and the server independently before reporting installation.
@@ -28,7 +28,7 @@ _Updated 2026-12-23 by Codex · Connections (743f9ba9)_
 ## In progress
 
 - Adaptive reasoning and shared private context for weevboss (D-81): repository checks, coordinated installation and natural after-deployment timing remain in T-7.
-- One remaining machine (T-11, D-90) recovered the encrypted core and phone login in Docker. Standbys reuse local checkouts by origin (D-93). Vault election remains opt-in pending the [switch-on checks](core-everywhere.md).
+- One remaining machine (T-11, D-90) recovered the encrypted core and phone login in Docker. Standbys reuse local checkouts by origin (D-93). Connecting a second machine with the default relay and vault now [enables election](core-everywhere.md) automatically (D-94). The owner’s power-off test remains open.
 - Talks in the card, landed 14 Dec: a real iPhone, Codex as the engine and what the scout raises are open (T-1, T-14).
 - Calmer screens: connection blips that vanish once settled, no odd displays when a bug happens (T-4).
 - The public repo's presentation: the new front page landed, being polished (T-5).

@@ -2,7 +2,16 @@
 
 ## Vault election and recovery · 23 December 2026 · D-90
 
-This mode is opt-in. The original SSH design below remains available separately.
+### Automatic activation on the second connection · D-94
+
+Users who enabled encrypted backup on GitHub and use the weevils relay add a machine in Connections. The second machine needs only the installation line. The first machine needs GitHub access to grant a deploy key for the existing vault. No inbound SSH server, VPN or extra system password is needed. A private or custom URL stays as chosen. The original SSH design remains available separately.
+
+1. An unused invitation expires in one hour. Opening Connections or copying a line cannot start an election. When an older installer assigned a temporary tunnel or a public IP address under `sslip.io`, preparing the invitation first obtains a portable relay address. The app announces a changed link through its normal phone notification.
+2. With the one-time exchange complete, the installer builds both apps and checks its own access to the vault. Only that member can poll for activation. A spent code allows up to three hours for installation, including compilation on Intel Macs.
+3. The first machine keeps serving. A worker packs an encrypted snapshot and publishes it together with a **held** lease, comparing both refs against absence. A lost reply can only be resumed for an exact initial commit recorded locally. A different fleet or an unreadable vault stops the join.
+4. After readback and renewal, the first machine saves the election settings, starts renewals and write protection in place and publishes intervening edits. The second machine verifies every encrypted pack, restores journals, prepares projects and starts as a follower. Installation is reported separately from liveness.
+
+The new leader uses the same outbound relay handle and phone login. Fresh servers and laptops use this route by default. An explicit `WEEVILS_LEAD=0` or `WEEVILS_LEAD_VAULT=0` keeps the legacy mode.
 
 **Gaps in the original design**
 
@@ -20,7 +29,7 @@ The leader alone opens outgoing connections to the configured relay or pair of r
 
 The successful JSON mutation responses sent through the main server helper wait for an encrypted checkpoint. A failed checkpoint gives 503, and a local effect may already have occurred. Other writes, including background jobs, are sampled every 30 seconds. This is file recovery, with a SQLite backup including committed WAL data. A process, uncommitted edits, an external side effect, or a job in progress cannot be recovered exactly by this protocol. Agent sign-ins and local API keys stay on each machine.
 
-### First activation by the operator
+### Manual migration for existing custom infrastructure
 
 1. Keep the original service running until every host has the same reviewed build, both app bundles, Node, git, gh, tmux, Claude Code and Codex. Check local sign-ins and verify vault access separately on each. Push project branches and journals first. Check free disk for staging, unpacking and the displaced previous state. Keep a separate recovery copy. Test the Git transport, push sizes and timings on representative data before switching.
 2. Reserve the same handle at both independent relays. Store the handles and tokens privately through the service config helper on the original machine. Set `WEEVILS_LINK_HANDLE`, `WEEVILS_LINK_RELAY`, `WEEVILS_LINK_TOKEN`, `WEEVILS_LINK_RELAY_ALT`, `WEEVILS_LINK_TOKEN_ALT` and preserve `WEEVILS_PUBLIC_URL`. Prepare a single automated hostname cutover with a rollback. Do not send tokens through chat, logs or shell history.

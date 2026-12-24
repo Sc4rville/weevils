@@ -287,9 +287,11 @@ weevboss's line, `--purge` also removes its weevils key (`~/.ssh/weevils_ed25519
 
 ## Several machines
 
-The simplest way is to ask weevboss ("plug in my laptop"). When the main machine answers at a public https address
-and its sshd answers too (SSH goes to that name, or to a VPS's public IP when the address is a tunnel's), weevboss's
-thread shows one line to paste in a terminal on the other computer:
+In **Settings → Connections**, connect GitHub, enable encrypted backup and choose **Add a machine**.
+You can also ask weevboss to plug in a laptop. Paste the installation line on the new machine.
+With the default weevils phone link, this automatically starts [failover](project/core-everywhere.md).
+The first machine keeps running and the new one can take over at the same address. No inbound SSH
+server or Tailscale is needed. Each machine needs its own sign-ins for private projects and AI accounts.
 
 ```sh
 npx weevils join <your weevils> <code>
@@ -297,7 +299,15 @@ npx weevils join <your weevils> <code>
 curl -fsSL https://<your weevils>/api/join.sh | bash -s <code>
 ```
 
-The code works once, for an hour (only its SHA-256 is kept, in `~/.local/share/weevils/join.json`). `server/join.sh`
+The code works once, for an hour. Only its SHA-256 is kept in `~/.local/share/weevils/join.json`.
+The new machine gets a deploy key for the existing vault. The installer checks access, sets up both
+apps and verifies the encrypted state before starting the standby. GitHub must stay reachable for
+election and continued writes. A running job or an unsaved edit may still be interrupted.
+
+### Existing SSH connections and custom phone routes
+
+An explicitly private or custom address stays as chosen. The original SSH option depends on its main
+machine and requires SSH access to it. In this mode, `server/join.sh`
 makes an SSH key of its own on that computer (`~/.ssh/weevils_ed25519`) and sends its public half with the computer's
 name; the main machine writes it into `~/.ssh/authorized_keys` held to the tunnel: `restrict`, one `permitlisten` and
 one `permitopen` (the tunnel's port, reserved from 4192 when the code was made), and the forced command

@@ -354,7 +354,9 @@ empty text with its signature, so the risk was small; the rule keeps it at none.
      code; the main machine, when it has a vault, registers it on the vault's repository through `gh api` (write
      access, title `weevils <machine id>`) and answers with `vault_remote` and `vault_key`; join.sh writes
      `vault.json` and `vault.key` (0600, never over another vault's key), so that machine's weevilsd pushes its own
-     first import. No vault on the main machine, or `gh` not signed in there: the join is what it was and says
+     first import. With the default phone relay the installer also starts [automatic leader election](../project/core-everywhere.md)
+     after it checks access. Missing GitHub access stops that join before activation. In the older SSH mode only,
+     with no vault on the main machine or `gh` signed out there, the join continues and says
      nothing; why is kept by machine in `DATA_DIR/vault-machines.json`, which `weevils setup` and `vault summary` show
      (pasting that computer's line again fixes it). The join's forced-command SSH key is untouched. A one-time code no
      longer starts with a dash (`bash -s -x…` took one line in 64 for a bash option).

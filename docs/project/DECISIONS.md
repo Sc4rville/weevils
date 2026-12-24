@@ -2,6 +2,10 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-94 · 2026-12-24 · Connecting a second computer through the phone relay starts vault election
+- D-90 now activates automatically after the installer builds the apps and checks vault access. The first machine keeps serving and publishes a held lease and encrypted state together. The standby checks the copy before starting.
+- This uses the existing consented GitHub vault and the outgoing HTTPS relay. Keep explicit private addresses, custom routes and SSH setups under the person's control. T-11, r1526.
+
 ## D-93 · 2026-12-23 · Count GitHub projects by origin when joining
 - Secondary machines need one checkout per origin. Reuse an existing checkout even under another name and prefer the repository name for a new one. Git fetches historical file contents on demand. Leave other folders and branches alone.
 - Active in vault mode for T-11. A machine can have more worktrees than its free disk can hold as independent clones.
@@ -19,7 +23,7 @@
 ## D-90 · 2026-12-23 · A vault fleet elects through the existing GitHub vault and only the leader connects to the phone relays
 - **Why:** One remaining computer needs both an independent witness and a recoverable core. A majority of offline peers cannot grant that lease. This choice requires GitHub and the external phone route to stay available.
 - **From:** the single-machine recovery request of 23 December, implemented by Codex · [T-11](core-everywhere.md)
-- **Status:** opt-in, pending operational rehearsal
+- **Status:** activation superseded by D-94 for relay installations
 
 ## D-89 · 2026-12-23 · Pins are the person's own: nothing pins a repo by itself. The side bar (next and classic) shows a pinned project always; an unpinned one only while one of its conversations works and 15 minutes after,
 - **Why:** The auto-pin rule pinned every repo met in use, so projects the person never pinned showed as pinned (reported 23 Dec)

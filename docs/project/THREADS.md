@@ -59,8 +59,9 @@
 
 ## T-11 · One machine left online can serve the entire app
 - **Waits on:** agent · since 2026-12-08
-- **Next:** The hosted Mac join passed. Verify the encrypted restore and the phone route on each member before the operator follows [the staged plan](core-everywhere.md).
-- **Updated:** 2026-12-23
+- **Next:** Verify the owner’s separate power-off test. Disposable copies exercised [automatic activation](core-everywhere.md), takeover with the same phone login and recovery from the encrypted vault.
+- **Requests:** r1526
+- **Updated:** 2026-12-24
 
 ## T-12 · next has 13 red tests that block every automation landing
 - **Waits on:** agent · since 2026-12-13

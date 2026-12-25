@@ -2,7 +2,7 @@
 
 For agents only (the owner never gets this file as a page or a post: [ux-check.md](ux-check.md), « Who reads what »).
 The UX check automation keeps it up to date every run; whoever fixes one moves it to « Fixed » with the commit.
-Reference for every chat box: weevboss's box. Last revision tested: `next` at `121c146f` (24 Dec 2026, run 17).
+Reference for every chat box: weevboss's box. Last revision tested: `next` at `4f63aa60` (25 Dec 2026, run 18).
 Older raw notes, traces and screenshots: `../reports/ux-consistency/` beside the automation's worktree (never
 committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistencies-156a`.
 
@@ -32,6 +32,9 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
   the new Connections page (3450fe0a) already does what is recommended here, for itself only (`next/src/main.tsx`:
   `if (p.kind === 'connections' && !sideBeside) setSide(false)`, « on a phone the drawer covers the stage »). The fix
   for F27 is that same line for every page kind, not one more special case.
+- **25 Dec:** unchanged, twice, same numbers on « + », « New page » and « settings ». One more page with the same
+  behaviour, now reachable on the rig: a machine (Your factory › Machines › laptop) opens under the bar too (side bar
+  335 px, the machine's page starting at 335 px, 55 px showing; `machine-phone.mjs`). Same cause, same fix.
 
 ### F28 — on a computer, Escape folds the side bar but not the recent strip's unfolded list (low)
 
@@ -44,6 +47,7 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 - **22 Dec:** unchanged, twice (`aria-expanded` still true after Escape, false after a click elsewhere).
 - **23 Dec:** unchanged, twice.
 - **24 Dec:** unchanged, twice.
+- **25 Dec:** unchanged, twice.
 
 ### F29 — the side bar's « See all » folds again each time the bar closes; « Autonomous » runs stay unfolded (low)
 
@@ -64,6 +68,7 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
   still never written to the device, so it holds through the side bar closing and opening and is gone on a reload.
 - **23 Dec:** unchanged, twice on each size (folded again after the round trip and after a reload).
 - **24 Dec:** unchanged, twice on each size.
+- **25 Dec:** unchanged, twice on each size.
 
 ### F30 — the interaction spec still says a repo shows only while pinned, the opposite of D-88 (low)
 
@@ -85,6 +90,7 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
   those pins once; the fresh-install pin of the three latest GitHub repos is still there and still right). Still docs
   only, still low. Recommended wording: « in the side bar while pinned, and while one of its conversations works and
   15 minutes after; nothing pins a repo by itself except, once, a fresh install's three latest GitHub repos ».
+- **25 Dec:** spec unchanged (both lines still there), still docs only.
 
 ### F11 — next: the phone's back leaves the app, Escape closes nothing (high)
 
@@ -158,6 +164,9 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 
 - **Where:** `next/src/factory.tsx` (a `role="alert"` line on the page and `sayErrors` in the box).
 - **Recommended:** drop the page's own line.
+- **25 Dec:** seen on screen for the first time (the rig now answers `/api/factory`), twice on a phone and a computer
+  (`machine-box.mjs`, `machine-phone.mjs`): a refused send (400 « laptop refused ») keeps the words in the box, as
+  weevboss's box does, but « laptop refused » shows twice: once at the top of the page, once above the box. Still low.
 
 ### F25 — after a refresh a draft keeps its words but loses its photos, silently (low)
 
@@ -176,20 +185,24 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 
 ## Not covered yet (next rotation)
 
-**Check first next run:** a machine's first-message box (Your factory › a machine › « Conversation with <name> »,
-`next/src/factory.tsx` around line 959) is the one `Composer` in next given no `voice`, so by the code it has no mic,
-against docs/next-interaction.md « every box to write a message in has the mic » and D-91 « every composer ». Not a
-finding yet: the rig's demo has no `/api/factory` data, so the machine page could not be reached on screen this run
-(a faked `/api/factory` route did not bring the Machines row up either). Reproduce twice on the rig with factory data,
-then record it. The new-conversation box, read the same way, does have its mic on screen: read the screen, not only
-the code.
-
 The session's model line on real data (on the rig its model request answers `{}` and the picker throws on the missing
 `models`, so the page redraws with nothing open: a rig artefact, not a finding; check on real data). The held-back look of a message sent to a busy conversation (D-40) in every box; the For you reply box on a phone (the
 rig's demo still never reaches it); the machine and automation talks live; For you dismiss; closing a side talk on a
 phone; loading states of the automation overview; a saved chat opened in the app; find in the thread; the factory
 rename field; the question card (one list, one Send); « Your setup » and « Open <repo> » from the side bar (on the rig
 both land on weevboss's screen with no page: check on real data before calling it a finding).
+
+Covered on 25 Dec (run 18): no product change in the boxes or screens since run 17 (eight commits, all fleet, install
+and server, plus one Connections string). The lead parked on 24 Dec, « a machine's first-message box has no mic », is
+**not a finding**: `Composer` takes `voice = true` by default (`src/ui/bits.tsx`), so leaving it out keeps the mic.
+Read on screen this time: the rig's `/api/factory` answered `{}` and a machine's page tripped on `v.machines` (a rig
+artefact: a real weevilsd always sends `machines`), so the rig now answers it with the demo's three machines. On a phone
+and a computer, twice each (`machine-box.mjs`, `machine-phone.mjs`): the machine's box shows « dictate » and « send »
+like weevboss's; no « + » for files, as the new-conversation box (its call takes text only), not reopened; Enter adds a
+line on a phone, as in weevboss's box, and sends on a computer; it does not scroll sideways; a refused send keeps the
+words. Two things seen, both already open: the error said twice (F22) and, on a phone, the page under the side bar
+(F27). F27, F28, F29 re-run twice: unchanged. F30: spec unchanged. Code unchanged since 24 Dec: F11, F21, F23, F24,
+F13, F18, F2, F19, F20, F25, F26.
 
 Covered on 24 Dec (run 17): one product change in the boxes since run 16: D-91 (0c4540fb), dictation with ✓ (keep to
 edit), ↑ (send with the draft) and × (drop the recording only) in every box. Probed twice on a phone and a computer with

@@ -18,9 +18,20 @@ work=$(mktemp -d)
 containers=()
 fails=0 passes=0
 
+# A complete installation can occupy over a gigabyte. Keep only the machines
+# needed for the current scenario, unless the caller asked to inspect them.
+release_copies() {
+  [ "${KEEP:-0}" != 1 ] || return 0
+  local box_id
+  for box_id in ${containers[@]+"${containers[@]}"}; do
+    docker rm -f "$box_id" >/dev/null 2>&1 || true
+  done
+  containers=()
+}
+
 cleanup() {
   if [ "${KEEP:-0}" = 1 ]; then echo "kept: ${containers[*]:-}"; else
-    for c in ${containers[@]+"${containers[@]}"}; do docker rm -f "$c" >/dev/null 2>&1; done
+    release_copies
     docker image rm "$image" >/dev/null 2>&1
   fi
   rm -rf "$work"
@@ -41,6 +52,7 @@ no_gnuisms() { in_mac '! [ -s /var/fakemac/gnuisms.log ] || { cat /var/fakemac/g
 
 # new_mac <name> <ctl…>: a fresh fake Mac with this repo's HEAD as its "GitHub", set up by fake/ctl.
 new_mac() {
+  release_copies
   c=weevils-mac-test-$1-$$; shift
   containers+=("$c")
   docker run -d --name "$c" "$image" >/dev/null

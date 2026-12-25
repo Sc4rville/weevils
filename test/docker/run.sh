@@ -27,9 +27,20 @@ networks=()
 fails=0
 passes=0
 
+# A complete installation can occupy over a gigabyte. Keep only the machines
+# needed for the current scenario, unless the caller asked to inspect them.
+release_copies() {
+  [ "${KEEP:-0}" != 1 ] || return 0
+  local box_id
+  for box_id in ${containers[@]+"${containers[@]}"}; do
+    docker rm -f "$box_id" >/dev/null 2>&1 || true
+  done
+  containers=()
+}
+
 cleanup() {
   if [ "${KEEP:-0}" = 1 ]; then echo "kept: ${containers[*]:-}"; else
-    for c in "${containers[@]}"; do docker rm -f "$c" >/dev/null 2>&1; done
+    release_copies
     for n in "${networks[@]}"; do docker network rm "$n" >/dev/null 2>&1; done
     docker image rm "$image" >/dev/null 2>&1
   fi
@@ -396,6 +407,7 @@ run_systemd() {
 
 # ---------------------------------------------------------------- plain (no systemd)
 run_plain() {
+  release_copies
   say "plain: container without systemd, root, curl | bash style"
   local c=weevils-test-plain-$tag
   containers+=("$c")
@@ -436,6 +448,7 @@ run_plain() {
 # box <name> [root setup command] — a blank ubuntu:24.04 with the bare repo in /srv/weevils.git and install.sh in /tmp.
 # Sets $c (not echoed: the container list must be filled in this shell, for the cleanup).
 box() {
+  release_copies
   c=weevils-test-$1-$tag
   containers+=("$c")
   docker run -d --name "$c" --hostname "$1" ubuntu:24.04 sleep infinity >/dev/null

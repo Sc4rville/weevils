@@ -2,11 +2,58 @@
 
 For agents only (the owner never gets this file as a page or a post: [ux-check.md](ux-check.md), « Who reads what »).
 The UX check automation keeps it up to date every run; whoever fixes one moves it to « Fixed » with the commit.
-Reference for every chat box: weevboss's box. Last revision tested: `next` at `4f63aa60` (25 Dec 2026, run 18).
+Reference for every chat box: weevboss's box. Last revision tested: `next` at `d025c18b` (26 Dec 2026, run 19).
 Older raw notes, traces and screenshots: `../reports/ux-consistency/` beside the automation's worktree (never
 committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistencies-156a`.
 
 ## Open
+
+### F31 — the back sign (« your earlier message ») loses its place when the thread starts at the bottom (medium)
+
+- **Where:** `next/src/find.tsx` (`FindBar`, the effect « Back at the bottom of the thread by hand », line 179): it
+  resets the step and clears the ink edge on any scroll event within 8 px of the bottom, and it cannot tell the
+  person's own scroll from the sign's own smooth glide (`bring`, `behavior: 'smooth'`), whose first frames start there.
+- **Steps (twice each, `find-back.mjs`):** weevboss's thread scrolled to the bottom (as it opens), no search → tap the
+  up chevron over the send arrow, three times.
+- **Expected:** docs/next-interaction.md « Find in the thread »: each tap steps back to your message before, the one
+  reached marked with an ink edge; at the oldest the sign is spent. It starts again from the newest only when *you*
+  scroll back to the bottom.
+- **Actual:** on a phone (390×844, the demo thread scrolls 125 px): tap 1 marks the newest (no scroll needed); tap 2
+  glides up to the older one but the mark is gone and the step forgotten; tap 3 glides back down to the newest, mark
+  gone again: the sign ping-pongs and never stays on an older message. On a computer with a short window (1280×520):
+  tap 1 glides 28 px and loses its mark, so every step costs one tap more. On 1280×800 the demo thread does not scroll
+  and it works. With reduced motion (the glide becomes a jump, one scroll event far from the bottom) all three taps
+  behave as specified on both sizes: the glide is the cause. Side talks share `FindBar`, so the same is expected there
+  (not probed: the rig's talk is too short to scroll).
+- **Recommended:** ignore the scroll events of the sign's own glide (a flag set by `step` until the glide settles, or
+  only reset on a scroll that moves *down* to the bottom), so only the person's own return to the bottom starts over.
+
+### F32 — on a computer, Ctrl F in a side talk opens the find of weevboss's thread, not the talk's (low)
+
+- **Where:** `next/src/main.tsx` (the Ctrl F / ⌘ F handler, line 644) takes the first `.nx-find` in the panes, which is
+  always the thread's, wherever the focus is.
+- **Steps (computer 1280×800, twice, `find.mjs`):** open a side talk, send a line, the focus in the talk's box → Ctrl F.
+- **Expected:** « Find in the thread (and in each side talk, the same) … Ctrl F / ⌘ F opens it on a computer »: the
+  find of the conversation you are in (the talk's), as its own magnifier does.
+- **Actual:** the thread's find field opens on the left, the talk's stays closed; to search the talk the person has to
+  reach for its magnifier. Everything else in the talk's find matches the thread's (typing, count, Enter, Escape,
+  back sign). Small extra: the talk's field is also labelled « find in the thread ».
+- **Recommended:** Ctrl F opens the find of the pane that holds the focus (or the last one used), falling back to the
+  thread's; the talk's field says « find in this talk ».
+
+### F33 — Escape in a machine's name field also closes the whole side bar (low)
+
+- **Where:** `next/src/factory.tsx` line 387 (`MachineBand`: Escape puts the old name back) does not mark the key as
+  taken, so `next/src/keys.ts` `closesSideBar` (« unless something already took it … and says so ») closes the bar.
+- **Steps (phone 390×844 and computer 1280×800, twice each, `rename.mjs`):** side bar → your factory → Machines → hold
+  « laptop » → type a new name → Escape.
+- **Expected:** the rename is cancelled and the side bar stays where it was, as Escape while dictating cancels only
+  the dictation in every box (`src/ui/bits.tsx`: `preventDefault` + `stopPropagation`).
+- **Actual:** the name goes back (nothing sent, right) and the side bar closes at once (0 px), so the person has to
+  open it and unfold the factory again.
+- **Recommended:** `e.preventDefault()` in that Escape handler. The rest of the field is consistent: hold opens it
+  focused with the name in it, Enter and leaving it save (one call each), a long name scrolls inside the single line
+  and stops at 40 characters.
 
 ### F27 — on a phone, what the side bar opens (other than a conversation) opens hidden behind it (high)
 
@@ -188,9 +235,18 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 The session's model line on real data (on the rig its model request answers `{}` and the picker throws on the missing
 `models`, so the page redraws with nothing open: a rig artefact, not a finding; check on real data). The held-back look of a message sent to a busy conversation (D-40) in every box; the For you reply box on a phone (the
 rig's demo still never reaches it); the machine and automation talks live; For you dismiss; closing a side talk on a
-phone; loading states of the automation overview; a saved chat opened in the app; find in the thread; the factory
-rename field; the question card (one list, one Send); « Your setup » and « Open <repo> » from the side bar (on the rig
+phone; loading states of the automation overview; a saved chat opened in the app; the question card (one list, one Send); « Your setup » and « Open <repo> » from the side bar (on the rig
 both land on weevboss's screen with no page: check on real data before calling it a finding).
+
+Covered on 26 Dec (run 19): no product change since run 18 (one install test commit). Rotation: find in the thread,
+in a side talk and in a session, on a phone and a computer, twice each (`find.mjs`, `find-back.mjs`): magnifier,
+typing, the count, Enter, Escape, an empty field left closes, Ctrl F: consistent between thread and talk except F31
+and F32. On a phone Enter steps and puts the keyboard away (the field blurs), so a later Escape has nothing to close:
+as written in `find.tsx`, not a finding. A session's page has no find signs and Ctrl F there leaves the browser's own
+find: the spec scopes find to weevboss's thread and side talks, so intentional, not a finding. The factory rename
+field (`rename.mjs`): F33; on the rig a saved name reverts on the next load because the rig's `/api/factory` always
+answers the demo's names (rig artefact; the call is sent). Not re-run this time (code unchanged since run 18): F27,
+F28, F29, F30, F11, F21, F23, F24, F13, F18, F2, F19, F20, F22, F25, F26.
 
 Covered on 25 Dec (run 18): no product change in the boxes or screens since run 17 (eight commits, all fleet, install
 and server, plus one Connections string). The lead parked on 24 Dec, « a machine's first-message box has no mic », is

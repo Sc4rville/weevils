@@ -116,6 +116,16 @@ describe('a one-time code', () => {
     expect(keys().trim().split('\n')).toHaveLength(2)
   })
 
+  it('keeps an existing compute pairing on a vault join without granting a new member a tunnel', () => {
+    const { join, keys, dir } = setup('desk=http://127.0.0.1:4197', ['box', 'desk'], undefined, undefined, true)
+    fs.mkdirSync(path.join(dir, '.ssh'))
+    const line = authorizedLine('/service', 'desk', 4197, KEY, 4179)
+    fs.writeFileSync(path.join(dir, '.ssh', 'authorized_keys'), line)
+    expect(join.use(join.create('member@example.org'), 'renamed', KEY)).toMatchObject({ id: 'desk', paired: true, port: 4197 })
+    expect(join.use(join.create('member@example.org'), 'desk', KEY2)).not.toHaveProperty('paired')
+    expect(keys()).toBe(line)
+  })
+
   it('keeps the lines it did not write', () => {
     const { dir, join, keys } = setup()
     fs.mkdirSync(path.join(dir, '.ssh'))
@@ -177,6 +187,77 @@ describe('remote-shell, the forced command', () => {
     ]) expect(() => run(home, cmd), cmd).toThrow()
     expect(() => run(home, 'true', ['../x', '4193'])).toThrow()
     expect(fs.readFileSync(path.join(home, 'env'), 'utf8')).toBe('WEEVILS_REMOTES=laptop=http://127.0.0.1:4193\n')
+  })
+})
+
+describe('the machine link when the phone hostname moves', () => {
+  function paired() {
+    const home = tmp()
+    const conf = path.join(home, '.config', 'weevils')
+    const config = path.join(home, '.ssh', 'config')
+    fs.mkdirSync(conf, { recursive: true })
+    fs.mkdirSync(path.dirname(config))
+    const other = 'Host personal\n  HostName other.example.org\n'
+    const original = other + '\n# weevils (join.sh): the main machine\nHost weevils-box\n  HostName phone.example.org\n  User user\n  IdentityFile ~/.ssh/weevils_ed25519\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n'
+    fs.writeFileSync(config, original)
+    fs.writeFileSync(path.join(conf, 'service.conf'), 'WEEVILS_ROLE=secondary\nWEEVILS_MAIN_HOST=weevils-box\nWEEVILS_TUNNEL_PORT=4193\n')
+    fs.writeFileSync(path.join(home, 'ssh'), `#!/bin/bash
+echo "$*" >>"$HOME/calls"
+case "$*" in
+  "-G weevils-box") echo hostname phone.example.org ;;
+  "-F "*)
+    grep -qx "  HostKeyAlias phone.example.org" "$2" &&
+    grep -qx "  StrictHostKeyChecking yes" "$2" &&
+    grep -qx "  HostName 192.0.2.12" "$2" &&
+    [[ "$*" == *"BatchMode=yes"*"StrictHostKeyChecking=yes weevils-box true" ]] &&
+    [ "$STATE" != wrong-key ] ;;
+  *"weevils-service hold")
+    [ "$STATE" != off ] || { echo off; exit; }
+    [ "$STATE" = ok ] || grep -qx "  HostName 192.0.2.12" "$HOME/.ssh/config" || exit 255
+    echo "port 4193"; echo "peer 192.0.2.12" ;;
+  *"weevils-service tunnel-session") echo connected ;;
+  *) exit 255 ;;
+esac
+`, { mode: 0o700 })
+    const run = (state: string, ...args: string[]) => execFileSync('bash', [path.join(import.meta.dirname, 'weevils-service'), ...args], {
+      env: { PATH: home + ':' + process.env.PATH, HOME: home, STATE: state }, stdio: 'pipe', encoding: 'utf8',
+    })
+    return { run, original, other, config, home, conf }
+  }
+
+  it('remembers a working peer, verifies its original key before moving, and keeps the port and other aliases', () => {
+    const { run, original, other, config, home } = paired()
+    expect(run('ok', 'tunnel')).toBe('connected\n')
+    expect(fs.readFileSync(config, 'utf8')).toBe(original)
+    expect(run('moved', 'tunnel')).toBe('connected\n')
+    const repaired = fs.readFileSync(config, 'utf8')
+    expect(repaired.startsWith(other)).toBe(true)
+    expect(repaired).toContain('  HostName 192.0.2.12\n  HostKeyAlias phone.example.org\n')
+    expect(fs.readFileSync(path.join(home, 'calls'), 'utf8')).toContain('-R 127.0.0.1:4193:127.0.0.1:4179 weevils-box weevils-service tunnel-session')
+    const dir = path.dirname(config)
+    const backup = fs.readdirSync(dir).find(n => n.startsWith('config.before-weevils.'))!
+    expect(fs.readFileSync(path.join(dir, backup), 'utf8')).toBe(original)
+  })
+
+  it('leaves a disabled machine off, never learns another key or uses a hint from a different machine', () => {
+    const { run, config, original, conf, home } = paired()
+    run('ok', 'tunnel')
+    expect(run('off', 'tunnel')).toBe('')
+    expect(() => run('wrong-key', 'tunnel')).toThrow()
+    fs.writeFileSync(path.join(conf, 'ssh-peer'), 'weevils-other 192.0.2.12\n')
+    expect(() => run('moved', 'tunnel')).toThrow()
+    expect(fs.readFileSync(path.join(home, 'calls'), 'utf8').match(/^-F /gm)).toHaveLength(1)
+    expect(fs.readFileSync(config, 'utf8')).toBe(original)
+  })
+
+  it('repairs an older install without a cached address, only for the joined alias', () => {
+    const { run, config, original } = paired()
+    expect(() => run('moved', 'reconnect', 'bad\nHost *')).toThrow()
+    fs.writeFileSync(config, original.replace('join.sh', 'mine'))
+    expect(() => run('moved', 'reconnect', '192.0.2.12')).toThrow()
+    fs.writeFileSync(config, original)
+    run('moved', 'reconnect', '192.0.2.12')
+    expect(fs.readFileSync(config, 'utf8')).toContain('  HostKeyAlias phone.example.org')
   })
 })
 
@@ -288,6 +369,35 @@ describe('the routes', () => {
     expect(join.installed(code, r.id)).toBe(false)
     expect(join.failed(code, r.id)).toBe(true)
     expect(join.activate(code, r.id, start)).toBe(404)
+  })
+
+  it('passes the paired alias and its original port to the installer on a fleet upgrade', async () => {
+    const { join, dir } = setup('desk=http://127.0.0.1:4197', ['box', 'desk'], undefined, undefined, true)
+    const home = tmp()
+    fs.mkdirSync(path.join(dir, '.ssh'))
+    fs.writeFileSync(path.join(dir, '.ssh', 'authorized_keys'), authorizedLine('/service', 'desk', 4197, KEY))
+    fs.mkdirSync(path.join(home, '.ssh'))
+    fs.mkdirSync(path.join(home, '.config', 'weevils'), { recursive: true })
+    for (const [k, pub] of [['.ssh/weevils_ed25519', KEY], ['.config/weevils/vault-deploy', KEY2]]) {
+      fs.writeFileSync(path.join(home, k), '')
+      fs.writeFileSync(path.join(home, k + '.pub'), pub)
+    }
+    fs.writeFileSync(path.join(home, '.config', 'weevils', 'service.conf'), 'WEEVILS_ROLE=secondary\nWEEVILS_MAIN_HOST=weevils-box\nWEEVILS_TUNNEL_PORT=4197\n')
+    const installer = path.join(home, 'args.sh')
+    fs.writeFileSync(installer, 'echo "$WEEVILS_JOIN_FLEET $WEEVILS_TUNNEL_PORT $*" >"$HOME/args"\n')
+    const { server, base } = await serve(join, [])
+    try {
+      const script = await (await fetch(base + '/api/join.sh')).text()
+      const rc = await new Promise(resolve => {
+        const proc = spawn('bash', ['-s', join.create('member@example.test')], {
+          env: { HOME: home, PATH: process.env.PATH, WEEVILS_INSTALL_SH: installer }, stdio: ['pipe', 'ignore', 'ignore'],
+        })
+        proc.on('exit', resolve)
+        proc.stdin.end(script)
+      })
+      expect(rc).toBe(0)
+      expect(fs.readFileSync(path.join(home, 'args'), 'utf8')).toMatch(/^1 4197 .*--secondary weevils-box --machine desk/)
+    } finally { server.close() }
   })
 
   it('tracks vault installation without a tunnel and accepts only one receipt from the right member', async () => {

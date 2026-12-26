@@ -9,6 +9,7 @@
 #   weevils-service remote-shell <id> <port>  the forced command of a key plugged in from one line (server/join.ts)
 #   weevils-service tunnel                    secondary machine: asks the main machine for its port (and waits there
 #                                             while it is switched off), then holds the reverse tunnel (the unit runs it)
+#   weevils-service reconnect <host>          repair a joined machine after the phone address moved
 #   weevils-service drop <id>                 main machine: cuts that machine's tunnel now (switched off in the app)
 #   weevils-service lease <member> <op> [term] [to]   the hub: the witness of the leader lease (server/lead-witness.ts);
 #                                             a computer plugged in from a line may only ask it for itself
@@ -283,6 +284,11 @@ hold_remote() {
     if listening "$port"; then port=$(move_remote "$id" "$port") || port=$2; fi
   fi
   echo "port $port"
+  local peer=''
+  if [ -n "${SSH_CONNECTION:-}" ]; then
+    read -r _ _ peer _ <<<"$SSH_CONNECTION"
+    [[ "$peer" =~ ^[0-9a-fA-F:.]+$ ]] && echo "peer $peer"
+  fi
   # This machine's own core, which that machine's tunnel forwards to (it may lead one day): its port here. Only with
   # the core on every machine (WEEVILS_LEAD=1, docs/project/core-everywhere.md).
   load_service_conf
@@ -493,6 +499,58 @@ set_service_conf() {
   K=$1 V=$2 awk 'BEGIN { d = 0 } $0 ~ ("^" ENVIRON["K"] "=") { print ENVIRON["K"] "=" ENVIRON["V"]; d = 1; next } { print } END { if (!d) print ENVIRON["K"] "=" ENVIRON["V"] }' "$SERVICE_CONF" >"$tmp" && mv -f "$tmp" "$SERVICE_CONF"
 }
 
+# The phone hostname can move to an HTTPS proxy. Keep the SSH peer separately, outside
+# the shared snapshot. The address is only a hint, never a new host key.
+remember_peer() {
+  local alias=$1 reply=$2 peer tmp
+  [[ "$alias" =~ ^weevils-[a-z0-9-]+$ ]] || return 0
+  peer=$(printf '%s\n' "$reply" | sed -n 's/^peer \([0-9a-fA-F:.][0-9a-fA-F:.]*\)$/\1/p' | tail -1)
+  [ -n "$peer" ] || return 0
+  tmp=$(mktemp "$CONFIG_DIR/ssh-peer.XXXXXX") || return 1
+  printf '%s %s\n' "$alias" "$peer" >"$tmp" && mv -f "$tmp" "$CONFIG_DIR/ssh-peer"
+}
+
+# Change only join.sh's own alias, after the new endpoint proves the ORIGINAL host
+# key and accepts this machine's key. All SSH users (lease, updates and forwarding)
+# then agree, including older installed services. Leave hand-written aliases alone.
+reconnect() (
+  set -eu
+  local alias=$1 target=$2 file=$HOME/.ssh/config old tmp backup
+  [[ "$alias" =~ ^weevils-[a-z0-9-]+$ && "$target" =~ ^[a-zA-Z0-9:][a-zA-Z0-9.:-]*$ ]] || return 1
+  [ -f "$file" ] && [ ! -L "$file" ] || return 1
+  old=$(ssh -G "$alias" </dev/null 2>/dev/null | awk '$1 == "hostname" { print $2 }') || return 1
+  [[ "$old" =~ ^[a-zA-Z0-9:][a-zA-Z0-9.:-]*$ && "$old" != "$target" ]] || return 1
+  tmp=$(mktemp "$file.weevils.XXXXXX") || return 1
+  backup=''
+  trap 'rm -f "$tmp"; if [ -n "$backup" ]; then rm -f "$backup"; fi' EXIT
+  backup=$(mktemp "$file.before-weevils.XXXXXX") || return 1
+  cat "$file" >"$backup" || return 1
+  awk -v alias="$alias" -v old="$old" -v target="$target" '
+    prev == "# weevils (join.sh): the main machine" && $0 == "Host " alias {
+      print
+      if (getline <= 0 || $0 != "  HostName " old) exit 1
+      print "  HostName " target
+      print "  HostKeyAlias " old
+      if (getline <= 0 || $1 != "User") exit 1
+      print
+      if (getline <= 0 || $1 != "IdentityFile" || $0 !~ /\/weevils_ed25519$/) exit 1
+      print
+      if (getline <= 0 || $0 != "  IdentitiesOnly yes") exit 1
+      print
+      if (getline <= 0 || $0 !~ /^  StrictHostKeyChecking (yes|accept-new)$/) exit 1
+      print "  StrictHostKeyChecking yes"
+      changed++
+      next
+    }
+    { prev=$0; print }
+    END { if (changed != 1) exit 1 }
+  ' "$backup" >"$tmp" || return 1
+  ssh -F "$tmp" -o BatchMode=yes -o ConnectTimeout=8 -o ControlPath=none -o StrictHostKeyChecking=yes \
+    "$alias" true </dev/null >/dev/null || return 1
+  cmp -s "$backup" "$file" && mv -f "$tmp" "$file" || return 1
+  backup=''
+)
+
 # tunnel — what the weevils-tunnel unit (or launchd agent) runs. The main machine first says whether this machine may
 # connect and on which port (weevils-service hold there: it waits while this machine is switched off in the app, frees
 # a port a dead connection still holds, moves one another program took); then the reverse tunnel itself. An older main
@@ -502,8 +560,20 @@ tunnel() {
   local host=$WEEVILS_MAIN_HOST port=$WEEVILS_TUNNEL_PORT here out new mode=(-N) session=()
   [ -n "$host" ] || { echo "weevils-service tunnel: not a secondary machine" >&2; sleep 30; exit 1; }
   here=$(cfg_get WEEVILS_PORT); here=${here:-4179}
-  if out=$(ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=20 -o ServerAliveCountMax=3 "$host" weevils-service hold </dev/null 2>/dev/null); then
+  local saved peer rc=0
+  local hold=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=20 -o ServerAliveCountMax=3 "$host" weevils-service hold)
+  out=$("${hold[@]}" </dev/null 2>/dev/null) || rc=$?
+  # Only a transport failure can trigger recovery. An explicit off or a command
+  # refusal must never be treated as permission to reconnect somewhere else.
+  if [ "$rc" = 255 ] && [ -f "$CONFIG_DIR/ssh-peer" ] &&
+    read -r saved peer <"$CONFIG_DIR/ssh-peer" && [ "$saved" = "$host" ] &&
+    [[ "$peer" =~ ^[0-9a-fA-F:.]+$ ]] && reconnect "$host" "$peer"; then
+    rc=0
+    out=$("${hold[@]}" </dev/null 2>/dev/null) || rc=$?
+  fi
+  if [ "$rc" = 0 ]; then
     [ "$out" != off ] || exit 0
+    remember_peer "$host" "$out" || true
     # A main machine that knows « hold » runs the tunnel's session too: it ends it when this machine is switched off.
     mode=() session=(weevils-service tunnel-session)
     new=$(printf '%s\n' "$out" | sed -n 's/^port \([0-9][0-9]*\)$/\1/p' | tail -1)
@@ -551,6 +621,12 @@ case "$cmd" in
   lease) shift; load_service_conf; lease "$@" ;;
   reap) reap_tunnels ;;
   tunnel) tunnel ;;
+  reconnect)
+    load_service_conf
+    reconnect "$WEEVILS_MAIN_HOST" "${2:?host}"
+    if systemd_user && [ -f "$HOME/.config/systemd/user/weevils-tunnel.service" ]; then
+      systemctl --user start weevils-tunnel
+    fi ;;
   mode) if systemd_user; then echo systemd; elif launchd_domain >/dev/null; then echo launchd; else echo background; fi ;;
   health) shift; load_service_conf; health "$@" ;;
   log-cause) log_cause ;;

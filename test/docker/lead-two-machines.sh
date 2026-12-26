@@ -77,7 +77,7 @@ key=$(docker exec "$PC" cat /home/user/.ssh/weevils_ed25519.pub)
 line=$(docker exec -w /opt/weevils "$HC" node -e 'import("./server/join.ts").then((j) => console.log(j.authorizedLine("/home/user/.local/bin/weevils-service", "pc", 4192, process.argv[1], 4179)))' "$key")
 as "$HC" "mkdir -p ~/.ssh ~/.config/weevils/remotes && chmod 700 ~/.ssh && printf '%s\n' '$line' >~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
 docker exec "$PC" cat /home/user/.local/share/weevils/local-token | docker exec -i -u user -e HOME=/home/user "$HC" bash -c 'cat >~/.config/weevils/remotes/pc.token && chmod 600 ~/.config/weevils/remotes/pc.token'
-as "$PC" "printf '\nHost weevils-hub\n  HostName hub\n  User user\n  IdentityFile ~/.ssh/weevils_ed25519\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n' >>~/.ssh/config && chmod 600 ~/.ssh/config
+as "$PC" "printf '\n# weevils (join.sh): the main machine\nHost weevils-hub\n  HostName hub\n  User user\n  IdentityFile ~/.ssh/weevils_ed25519\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n' >>~/.ssh/config && chmod 600 ~/.ssh/config
 cat >~/.config/weevils/service.conf <<EOF
 WEEVILS_ROLE=secondary
 WEEVILS_DIR=/opt/weevils
@@ -135,8 +135,25 @@ follows() { [ "$(status "$(box "$1")" | field .leader)" = "$2" ] && role_is "$1"
 wait_for 60 "the pc follows the hub" follows pc hub && ok "the pc follows" || { bad "the pc does not follow"; logs; exit 1; }
 [ "$(phone -X POST -H 'content-type: application/json' -H 'origin: http://hub:4179' -d '{"secret":"phone-code-123"}' http://hub:4179/api/login | field .ok)" = true ] && ok "the phone signs in through the hub" || bad "the phone cannot sign in"
 wait_for 30 "the phone sees both machines" both_seen && ok "the phone sees the hub and the pc" || bad "the phone does not see both machines"
-wait_for 60 "the mirror holds the phone's sign-in" as "$PC" 'test -s ~/.local/share/weevils/lead/mirror/data/tokens.json' && ok "the pc's mirror holds the hub's state ($(status "$PC" | field .mirror.files) files)" || { bad "no mirror on the pc"; logs; }
+# tokens.json exists at startup even before a browser has signed in.
+mirrored_login() {
+  as "$PC" 'jq -e ".tokens | length > 0" ~/.local/share/weevils/lead/mirror/data/tokens.json'
+}
+wait_for 60 "the mirror holds the phone's sign-in" mirrored_login && ok "the pc's mirror holds the hub's state ($(status "$PC" | field .mirror.files) files)" || { bad "no mirror on the pc"; logs; }
 as "$PC" 'test ! -e ~/.local/share/weevils/lead/mirror/data/local-token && test ! -e ~/.local/share/weevils/lead/mirror/data/machine-id' && ok "never the hub's own token or id in the mirror" || bad "machine files were mirrored"
+
+say "the phone name moves away from SSH, then the follower reconnects"
+# Only the disposable PC loses the old DNS route. A fresh TCP connection must
+# prove the original host key and restore the authorized machine and its port.
+docker exec "$PC" bash -c 'echo "127.0.0.1 hub" >>/etc/hosts'
+as "$PC" 'test -s ~/.config/weevils/ssh-peer && ! ssh -o BatchMode=yes weevils-hub true 2>/dev/null' && ok "the phone name no longer reaches SSH" || bad "the old route was not lost"
+as "$PC" 'pkill -f "^ssh -T .*127.0.0.1:4192:"'
+link_restored() {
+  as "$PC" 'grep -qx "  HostKeyAlias hub" ~/.ssh/config && ssh -o BatchMode=yes weevils-hub true' &&
+    [ "$(phone http://hub:4179/api/snapshot | field '.machines[] | select(.id == "pc") | .online')" = true ] &&
+    [ "$(as "$HC" 'bash /opt/weevils/server/weevils-cli run --on pc hostname')" = pc ]
+}
+wait_for 45 "the pc answers by name" link_restored && ok "the follower is online and answers a remote command" || { bad "lost the follower"; logs; }
 
 say "2. the hub's core is killed and stays down"
 as "$HC" 'touch ~/down; pkill -KILL -f "^node server/index.ts"'

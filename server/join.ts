@@ -280,7 +280,7 @@ export class Join {
   }
 
   /** The other computer's key and name, against its code: written once, the code spent. */
-  use(code: string, rawId: string, rawKey: string): { ok: true; id: string; port: number; target: string } | { ok: false; why: 'expired' | 'bad' } {
+  use(code: string, rawId: string, rawKey: string): { ok: true; id: string; port: number; target: string; paired?: boolean } | { ok: false; why: 'expired' | 'bad' } {
     const key = rawKey.trim()
     if (!KEY_RE.test(key)) return { ok: false, why: 'bad' }
     const codes = this.read()
@@ -288,16 +288,21 @@ export class Join {
     const c = codes.find((x) => !x.used && x.hash === h)
     if (!c || !!c.fleet !== this.fleet) return { ok: false, why: 'expired' }
     const blob = key.split(' ')[1]
+    const lines = this.keys()
+    const again = lines.find((l) => l.includes(` ${blob} ${TAG}`))
     if (this.fleet) {
-      // The key names this member consistently without opening a tunnel or granting shell access.
-      const id = (slugId(rawId).slice(0, 10) || 'computer') + '-' + sha(blob).slice(0, 9)
+      // An existing compute link belongs to this key. Keep its identity and restricted
+      // port during migration. A new vault member still gets no SSH access.
+      const previous = again?.slice(again.lastIndexOf(TAG) + TAG.length)
+      const port = again ? keyPorts([again])[0] : 0
+      const paired = !!previous && slugId(previous) === previous && port > 0 &&
+        this.d.remotes().split(',').some(entry => entry.trim() === `${previous}=http://127.0.0.1:${port}`)
+      const id = paired ? previous : (slugId(rawId).slice(0, 10) || 'computer') + '-' + sha(blob).slice(0, 9)
       c.used = { id, at: this.now() }
       this.write(codes)
-      return { ok: true, id, port: c.port, target: c.target }
+      return { ok: true, id, port: paired ? port : c.port, target: c.target, ...(paired ? { paired: true } : {}) }
     }
-    const lines = this.keys()
     // The same computer again (its key already there): it keeps its id. Otherwise a name no machine has yet.
-    const again = lines.find((l) => l.includes(` ${blob} ${TAG}`))
     let id = again ? again.slice(again.lastIndexOf(TAG) + TAG.length) : slugId(rawId) || 'computer'
     if (!again) {
       const taken = new Set([...this.d.machineIds(), ...lines.filter((l) => l.includes(TAG)).map((l) => l.slice(l.lastIndexOf(TAG) + TAG.length))])
@@ -411,6 +416,7 @@ export async function joinRoute(req: http.IncomingMessage, res: http.ServerRespo
     }
     ctx.onMember?.(r.id, 'installing')
     lines.push('fleet=1')
+    if (r.paired) lines.push('paired=1')
     if (process.env.WEEVILS_CHANNEL === 'edge' || process.env.WEEVILS_AUTHOR === '1') lines.push('channel=next')
   }
   text(200, lines.join('\n') + '\n')

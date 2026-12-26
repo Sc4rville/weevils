@@ -100,6 +100,12 @@ main() {
   if [ "$(field fleet)" = 1 ]; then
     fleet=1
     role=(--no-link)
+    # This vault may be taking over an already joined computer. Only the original
+    # SSH pairing (same hub, key and existing registration) keeps its tunnel.
+    if [ "$(field paired)" = 1 ] && [ -f "$conf/service.conf" ] &&
+      grep -qx "WEEVILS_MAIN_HOST=$alias" "$conf/service.conf" && grep -qx WEEVILS_ROLE=secondary "$conf/service.conf"; then
+      role=(--no-link --secondary "$alias")
+    fi
     [ "$(field channel)" != next ] || channel=next
   fi
   user=${target%@*}; host=${target#*@}

@@ -97,12 +97,40 @@ test('critic crops refer to real pixels and invalid evidence never counts',()=>{
   assert.equal(PNG.sync.read(fs.readFileSync(dir+'/'+findings[0].image)).data[0],27)
 })
 
-const {findings,frames,previousChecks}=await import('./browser/findings.mjs')
-test('all eight permanent checks require evidence even on a passing journey',()=>{
+const {findings,frames,previousChecks,workFindings,workCases}=await import('./browser/findings.mjs')
+test('all nine permanent checks require evidence even on a passing journey',()=>{
   const dir=scratch+'/absent'
   const checks=findings(dir)
-  assert.deepEqual(Object.keys(checks).sort(),['access','automation','feed','latency','models','projects','requests','sleep'])
+  assert.deepEqual(Object.keys(checks).sort(),['access','automation','feed','latency','models','projects','requests','sleep','working'])
   assert(Object.values(checks).every(c=>c.ok===null))
+})
+function workEvidence(){
+  const data={startupCaptured:true}
+  for(const [key,n] of Object.entries(workCases)){
+    const row={sky:n,pixels:n,rows:n,loose:n===3?1:0}
+    data[key]={expected:n,phone:{...row},desktop:{...row}}
+  }
+  data.unpinned.machine=3
+  return data
+}
+test('missing rows, stale stars and inconsistent machine totals cannot silently pass',()=>{
+  const data=workEvidence()
+  const check=()=>workFindings(data,()=>true)
+  assert.equal(check().ok,true)
+  assert.equal(workFindings(data,(_,name)=>name!=='youngrows').ok,null)
+  for(const [part,field] of [['young','rows'],['loose','loose'],['finished','pixels'],['offline','sky']]){
+    data[part].phone[field]++
+    assert.equal(check().ok,false,part)
+    data[part].phone[field]--
+  }
+  delete data.unpinned.machine
+  assert.equal(check().ok,null)
+  data.unpinned.machine=2
+  assert.equal(check().ok,false)
+  data.unpinned.machine=3
+  Object.assign(data.young.phone,{rows:2,loose:0})
+  assert.equal(check().cases.young.ok,false)
+  assert.equal(check().cases.loose.ok,true)
 })
 test('measure independently, keep failed tasks distinct from successful copies, trace prior greens',()=>{
   const parent=scratch+'/history'
@@ -115,6 +143,8 @@ test('measure independently, keep failed tasks distinct from successful copies, 
     access:conviction,requests:conviction,feedreview:conviction}
   const write=(key,value)=>fs.writeFileSync(dir+'/'+key+'.json',JSON.stringify(value))
   write('run',{revision:'abcd123'})
+  const work=workEvidence()
+  write('working',work)
   write('probes',stats)
   write('timings',{claude:1609,codex:5000})
   for(const view of views)for(const step of Object.values(frames).flat())
@@ -126,6 +156,8 @@ test('measure independently, keep failed tasks distinct from successful copies, 
   Object.assign(stats.phone,{proposalSleep:true,load:2001,exact:false})
   Object.assign(stats,{mislabelled:true,grouped:false,access:{clear:true,why:'https://private.example'},requests:{clear:false,why:'Rien ne dit quoi faire.'}})
   write('probes',stats)
+  work.unpinned.desktop.rows=2
+  write('working',work)
   write('timings',{claude:1500,codex:5001})
   const checks=findings(dir)
   assert.equal(checks.access.ok,null)

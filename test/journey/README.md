@@ -11,7 +11,7 @@ From a trusted Linux checkout with Node 22, git, Docker and subscription access,
 
 Three subscription Opus testers then explore the completed task as a desktop newcomer, phone-only user and nontechnical French speaker. The desktop persona can run on Linux. It never counts as a Mac installation. Each tester gets a separate profile with only a Playwright MCP vision connection. It can look, click, move, scroll and flag friction. The report links to the frame the tester saw before reporting a problem. The verdict is self-reported, separate from the deterministic checks.
 
-## Eight permanent checks
+## Nine permanent checks
 
 The private report starts with these comparisons. A cross means the problem was reproduced. A dash means evidence is missing. These checks are independent of the four journey steps. The nightly summary counts failures and inconclusive checks separately.
 
@@ -25,6 +25,11 @@ The private report starts with these comparisons. A cross means the problem was 
 | Public GitHub projects | Have the installed app clone two existing public sibling repositories, chalk and chalk-template. Check origin, remote HEAD, clean state, family grouping and visibility under Add a project. No code from either is run. Private account discovery and multi-machine sync remain outside this check. |
 | Requests clarity | A new Opus reader reviews purpose and next action on the list and an expanded row when available. |
 | For you integrity | After the successful file copy ask a real Codex worker for an invoice that is absent. Confirm the refusal from that exact session and check its feed classification after 30 seconds. Separately have Opus review clutter and misleading results. |
+| Running sessions | Compare the star pixels, accessible count and machine total with the working session rows in the sidebar. Use two projects and one side quest without a repository. |
+
+The counter check runs last. Three real Codex sessions wait for bounded local signals. The app pins both projects, unpins one while its session works, pins it again, and lets the side quest finish. Count individual working rows only, excluding repeated project stars, finished conversations and unread titles. A sample is discarded if the active IDs change between the two views.
+
+Two read-only Playwright replays hold a moment still in the installed app. One uses the snapshot captured before the side quest has two messages. If polling misses that interval, the report labels the one-message reconstruction. For the other, pass the third session through that install’s `offlineRow` as a disconnected peer. This tests the conversion and the browser, without disconnecting a real machine. No raw snapshots leave the disposable environment.
 
 The focused readers have only the screenshot gallery. They never see the source history. The initial comparison includes reviewed commit links for the exact tested revisions. Later failures link to the most recent passing revision on that channel and platform in retained history. A change of verdict calls for investigation. Only attribute a regression after reproducing the last good and first bad states and confirming the relevant code change.
 

@@ -54,6 +54,7 @@ JS
     if [[ -f evidence/checks.json ]]; then
       node probes.mjs >/dev/null 2>&1 || true
       node judge.mjs >/dev/null 2>&1 || true
+      if grep -q '^2 codex connected' checkpoints; then node working.mjs >/dev/null 2>&1 || true; fi
     fi
     node --input-type=module - "$rc" <<'JS'
 import fs from 'node:fs'

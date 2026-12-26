@@ -35,7 +35,7 @@ _Updated 2026-12-26 by Codex · Journey checks (D-96)_
 
 ## Next
 
-- The Linux journey found lost details in For you and broken task links on both channels. The report compares eight recurring checks and ranks criticism separately from failures. Visual approval and the protected Mac run remain open (T-3).
+- The Linux journey found lost details in For you and broken task links on both channels. The report compares nine recurring checks, including visible working sessions, and ranks criticism separately from failures. Visual approval and the protected Mac run remain open (T-3).
 - Decide which repos adopt this protocol after the pilot (T-6).
 - What making one thread across engines the default needs (docs/spec/06-dispatch.md).
 

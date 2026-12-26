@@ -92,7 +92,7 @@ function test(channel) {
         ?.split('/').pop().split('^')[0] || version
     }
     reason = 'Playwright setup failed'
-    const files = ['package.json','package-lock.json','install.sh','enable.sh','live.mjs','eyes.mjs','opus.mjs','rubric.mjs','references.mjs','critics.mjs','testers.mjs','probes.mjs','judge.mjs','pack.mjs']
+    const files = ['package.json','package-lock.json','install.sh','enable.sh','live.mjs','eyes.mjs','opus.mjs','rubric.mjs','references.mjs','critics.mjs','testers.mjs','probes.mjs','judge.mjs','working.mjs','pack.mjs']
     const sources = Object.fromEntries(files.map(f => [f,file('browser/' + f)]))
     sources['phone.mjs'] = file('phone.mjs')
     const copy = 'const fs=require("node:fs");fs.mkdirSync("journey");for(const [f,s] of Object.entries(JSON.parse(fs.readFileSync(0))))fs.writeFileSync("journey/"+f,s)'
@@ -121,6 +121,8 @@ function test(channel) {
     if (marks.includes('1 device signed in')) {
       exec('cd journey && node probes.mjs 2>/dev/null', undefined, 540)
       exec('cd journey && node judge.mjs 2>/dev/null', undefined, 450)
+      if (marks.includes('2 codex connected'))
+        exec('cd journey && node working.mjs 2>/dev/null', undefined, 420)
     }
     if (passedAPI) reason = 'evidence unavailable'
     save(dir, requireOK(exec('cd journey && node pack.mjs', undefined, 120)))
@@ -146,7 +148,7 @@ function test(channel) {
   const checks=Object.values(findings(dir))
   const red=checks.filter(c=>c.ok===false).length
   const unknown=checks.filter(c=>c.ok===null).length
-  if (red) summary += ' · '+red+'/8 issues'
+  if (red) summary += ' · '+red+'/'+checks.length+' issues'
   if (unknown) summary += ' · '+unknown+' unverified'
   console.log(channel, revision, summary)
   return summary

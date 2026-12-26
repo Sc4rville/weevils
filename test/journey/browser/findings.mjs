@@ -13,7 +13,37 @@ const bool = v => typeof v==='boolean' ? v : null
 const verdict = v => textSafe(v?.why) ? bool(v.clear) : null
 const note = v => verdict(v)===null ? 'Avis Opus indisponible.' : 'Avis Opus · '+v.why
 const when = (v,yes,no) => bool(v)===null ? 'Non vérifié.' : v ? yes : no
+export const workCases={young:3,loose:3,unpinned:3,finished:2,offline:2}
+const counts=n=>Number.isInteger(n) && n>=0 && n<=10
+export function workFindings(report,has){
+  const cases={}
+  for(const [key,expected] of Object.entries(workCases)){
+    const state=report[key]
+    const test=cases[key]={}
+    const checks=['phone','desktop'].map(view=>{
+      const raw=state?.[view]
+      if(!raw || !has(view,key+'stars') || !has(view,key+'rows') ||
+         ![raw.sky,raw.pixels,raw.rows,raw.loose].every(counts))return null
+      const {sky,pixels,rows,loose}=raw
+      const ok=state.expected===expected && pixels===expected && sky===expected && rows===expected &&
+        loose===(['young','loose','unpinned'].includes(key)?1:0)
+      test[view]={sky,pixels,rows,loose,ok}
+      return ok
+    })
+    if(key==='unpinned'){
+      if(counts(state?.machine) && has('desktop','machinecount'))test.machine=state.machine
+      checks.push(test.machine===undefined?null:test.machine===expected)
+    }
+    test.ok=both(checks)
+  }
+  const ok=both(Object.values(cases).map(t=>t.ok))
+  const captured=report.startupCaptured===true
+  const revision=/^[a-f0-9]{7,40}$/.test(report.revision) ? report.revision : ''
+  const run=/^\d{8}T\d{9}Z$/.test(report.run) ? report.run : ''
+  return {ok,cases,captured,revision,run}
+}
 export const frames = {
+  working:[...Object.keys(workCases).flatMap(k=>[k+'stars',k+'rows']),'machinecount'],
   access:['access'], latency:['reply','codexreply','claudetimeout','codextimeout'], automation:['automation','covered'],
   sleep:['sleep','automation'], models:['models'], projects:['projects'],
   requests:['requests','expanded'], feed:['clutter','invoice','missing','feed','session']
@@ -51,6 +81,9 @@ export function findings(src) {
   const feed=both([measured('clutter',()=>verdict(stats.feedreview)),excluded])
   row('feed',feed,when(excluded,'✓ Facture absente. La tentative est explicitement écartée des résultats.','✗ Facture absente. For you classe pourtant la tentative comme résultat.')+' '+note(stats.feedreview))
   rows.feed.excluded=excluded
+  const work=workFindings(read(src+'/working.json'),has)
+  row('working',work.ok,when(work.ok,'Les compteurs et la liste concordent.','Le nombre affiché et les sessions visibles ne concordent pas.'))
+  rows.working.work=work
   return rows
 }
 

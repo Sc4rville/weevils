@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import { out, disposable } from './live.mjs'
 disposable()
-const safe = /^(?:(?:phone|desktop)-[a-z]+\.png|(?:checks|timings|probes)\.json|reference-(?:ChatGPT|Claude|Linear|Notion)\.(?:png|jpg)|routes\.json|(?:ceo|clicks|design|compare|skim)(?:-\d\d\.png|\.json)|mac\.json|(?:phone|desktop)-fields\.json|(?:fr|mobile|mac)(?:-\d\d\.png|\.jsonl|\.status))$/
+const safe = /^(?:(?:phone|desktop)-[a-z]+\.png|(?:checks|timings|probes|working)\.json|reference-(?:ChatGPT|Claude|Linear|Notion)\.(?:png|jpg)|routes\.json|(?:ceo|clicks|design|compare|skim)(?:-\d\d\.png|\.json)|mac\.json|(?:phone|desktop)-fields\.json|(?:fr|mobile|mac)(?:-\d\d\.png|\.jsonl|\.status))$/
 const files = {}
 for (const name of fs.readdirSync(out)) {
   const path = out + '/' + name

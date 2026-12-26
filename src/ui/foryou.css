@@ -26,12 +26,14 @@
 
 /* System: the finished green and an outside author's colour brought to its pale bands (its dark half: to its deep
    ones); the signature gradient walks violet → rose → amber → sky, as whispers. */
+:root[data-theme='voxelvale'],
 :root[data-theme='system'] {
   --fy-ok: oklch(from var(--fluo) 0.9 calc(c * 0.42) h);
   --fy-who-lm: 0;
   --fy-who-la: 0.89;
   --fy-who-k: 0.32;
 }
+:root[data-theme='voxelvale-dark'],
 :root[data-theme='system-dark'] {
   --fy-ok: oklch(from var(--fluo) 0.34 calc(c * 0.3) h);
   --fy-who-lm: 0;
@@ -1960,6 +1962,7 @@ button.fy-dec-from { opacity: 1; }
 [data-theme='kiln'] .fy-sheet-back,
 [data-theme='velvet'] .fy-sheet-back,
 [data-theme='woodblock'] .fy-sheet-back,
+[data-theme='voxelvale-dark'] .fy-sheet-back,
 [data-theme='mist-dark'] .fy-sheet-back,
 [data-theme='glade-dark'] .fy-sheet-back{
   background: rgb(0 0 0 / 0.45);

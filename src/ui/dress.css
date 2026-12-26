@@ -69,3 +69,66 @@
 :root:is([data-theme='system'], [data-theme='system-dark']) ::placeholder,
 :root:is([data-theme='system'], [data-theme='system-dark']) :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder,
 :root:is([data-theme='system'], [data-theme='system-dark']) .fy-sheet-say input::placeholder { opacity: .7; }
+
+/* Voxel Vale. Keep the reading face. The menu, speaker names and clock use the square mono. */
+:root[data-theme='voxelvale'] {
+  --vale-cloud: 1;
+  --vale-beetle: url('./voxelvale/weevil.svg');
+  --vale-sun: #d7fca6;
+  --vale-shade: #6ea453;
+  --vale-clay: #935632;
+}
+:root[data-theme='voxelvale-dark'] {
+  --vale-cloud: .23;
+  --vale-beetle: url('./voxelvale/weevil.svg#night');
+  --vale-sun: #65974d;
+  --vale-shade: #173c2a;
+  --vale-clay: #824d30;
+}
+:root[data-theme|='voxelvale'] {
+  --font-display: var(--mono);
+  --who-font: var(--mono);
+  --caret: var(--fluo);
+  --mine-mask: none;
+  --mine-shadow: inset 0 3px var(--vale-sun), inset 0 -4px var(--vale-shade);
+}
+:root[data-theme|='voxelvale'] .thread-time { font-family: var(--mono); }
+:root[data-theme|='voxelvale'] .nx-top { background-color: var(--vale-sky); }
+:root[data-theme|='voxelvale'] .nx-top::before {
+  content: ''; pointer-events: none; position: absolute; inset: auto 0 0 54px; height: 38px;
+  background: url('./voxelvale/clouds.svg') left center / clamp(0px, 50vw - 140px, 72px) auto no-repeat;
+  opacity: var(--vale-cloud);
+}
+:root[data-theme|='voxelvale'] .nx-boss :is(.msg.band.tone:not(.orch), .nx-me) { --mine-bg: var(--devil-reply); }
+:root[data-theme|='voxelvale'] :is(.nx-composer, .nx-stage .page-foot:has(.composer)) {
+  background: linear-gradient(var(--vale-sun) 0 2px, var(--vale-shade) 2px 6px, var(--vale-clay) 6px)
+    bottom / 100% calc(var(--safe-b) + 10px) no-repeat;
+}
+:root[data-theme|='voxelvale'] .nx-pane:not(.devil-on) .nx-composer .composer.tone { background-color: var(--vale-sky); }
+/* The extra stop button takes one more column on the right. Paint only the space remaining
+   between the controls, never the text area or a row with suggestions, a preview or a recording. */
+:root[data-theme|='voxelvale'] :is(.nx-composer, .nx-stage .page-foot) form.composer:not([data-suggest])
+  > .in:has(> .tool-btn + .send:last-child):not(:has(.capture-offer, .held-capture, .suggest-bulb, .lens-menu)) {
+  background: var(--vale-beetle) var(--vale-center, 50%) bottom / clamp(0px, 100% - 216px, 36px) auto no-repeat,
+    url('./voxelvale/ridge.svg') var(--vale-center, 50%) bottom / clamp(0px, var(--vale-width, 100% - 192px), 192px) auto no-repeat;
+  image-rendering: pixelated;
+}
+:root[data-theme|='voxelvale'] form.composer > .in:has(.stop-turn) {
+  --vale-center: calc(50% - 32px);
+  --vale-width: calc(100% - 208px);
+}
+:root[data-theme|='voxelvale'] :is(.weevil-character, .lk-mark-own, .nx-logo.weevboss-logo) {
+  background: var(--vale-beetle) center / contain no-repeat;
+  filter: none;
+  mask: none;
+  image-rendering: pixelated;
+}
+:root[data-theme|='voxelvale'] :is(.weevil-character svg, .nx-logo.weevboss-logo image) { visibility: hidden; }
+:root[data-theme|='voxelvale'] :is(.thread-time, .nx-row-machine, .fyt-word:not(.on)),
+:root[data-theme|='voxelvale'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder { opacity: var(--vale-quiet); }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme|='voxelvale'] .weevil-character.walking:not(.paused) {
+    animation: vale-step .5s steps(2) infinite alternate;
+  }
+}
+@keyframes vale-step { to { background-position: center 70%; } }

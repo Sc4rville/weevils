@@ -302,6 +302,86 @@
   --dl: 0.06;
 }
 
+/* Voxel Vale. Project bands climb from red clay through grass to mountain blue, four heights apiece. */
+:root[data-theme='voxelvale'] {
+  color-scheme: light;
+  --ink: #0c191b;
+  --logo-filter: brightness(.4);
+  --agent: #e1f4ff;
+  --vale-sky: #acddeb;
+  --vale-quiet: 0.8;
+  --devil: #fab48a;
+  --devil-reply: #b1e19a;
+  --h24: #ffdb93;
+  --calm: #edf2da;
+  --calm-soft: 0.03;
+  --fluo: #10602d;
+  --auto-fluo: #823575;
+  --p0: oklch(0.805 0.069 35);
+  --p1: oklch(0.835 0.069 50);
+  --p2: oklch(0.865 0.069 65);
+  --p3: oklch(0.895 0.069 80);
+  --p4: oklch(0.805 0.069 95);
+  --p5: oklch(0.835 0.069 110);
+  --p6: oklch(0.865 0.069 125);
+  --p7: oklch(0.895 0.069 140);
+  --p8: oklch(0.805 0.069 155);
+  --p9: oklch(0.835 0.069 170);
+  --p10: oklch(0.865 0.069 185);
+  --p11: oklch(0.895 0.069 200);
+  --p12: oklch(0.805 0.069 215);
+  --p13: oklch(0.835 0.069 230);
+  --p14: oklch(0.865 0.069 245);
+  --p15: oklch(0.895 0.069 260);
+  --anim-rec: #a8371b;
+  --anim-wait: #10602d;
+  --anim-ready: #10602d;
+  --anim-1: #75350f;
+  --anim-2: #10507b;
+  --anim-3: #823575;
+  --mix: 10%;
+  --dl: -0.045;
+}
+:root[data-theme='voxelvale-dark'] {
+  color-scheme: dark;
+  --ink: #fffbe6;
+  --logo-filter: grayscale(1) brightness(.26) invert(1);
+  --agent: #102234;
+  --vale-sky: #204156;
+  --vale-quiet: 0.8;
+  --devil: #572d23;
+  --devil-reply: #23513c;
+  --h24: #49311e;
+  --calm: #162e2a;
+  --calm-soft: -0.03;
+  --fluo: #cbfc74;
+  --auto-fluo: #fbb8eb;
+  --p0: oklch(0.265 0.059 35);
+  --p1: oklch(0.295 0.059 50);
+  --p2: oklch(0.325 0.059 65);
+  --p3: oklch(0.355 0.059 80);
+  --p4: oklch(0.265 0.059 95);
+  --p5: oklch(0.295 0.059 110);
+  --p6: oklch(0.325 0.059 125);
+  --p7: oklch(0.355 0.059 140);
+  --p8: oklch(0.265 0.059 155);
+  --p9: oklch(0.295 0.059 170);
+  --p10: oklch(0.325 0.059 185);
+  --p11: oklch(0.355 0.059 200);
+  --p12: oklch(0.265 0.059 215);
+  --p13: oklch(0.295 0.059 230);
+  --p14: oklch(0.325 0.059 245);
+  --p15: oklch(0.355 0.059 260);
+  --anim-rec: #ff9a76;
+  --anim-wait: #cbfc74;
+  --anim-ready: #cbfc74;
+  --anim-1: #ffda84;
+  --anim-2: #92e4ff;
+  --anim-3: #fbb8eb;
+  --mix: 10%;
+  --dl: 0.045;
+}
+
 /* Botanique (botanical) : une planche d'herbier. Bande du haut vert feuille, 24/7 rose pétale, bande calme papier
    crème ; encre vert sous-bois. Projets dans les verts, de la paille au vert tendre, à la fougère, à l'eucalyptus puis au
    bleu-vert, quatre crans. Ce qui travaille a le fuchsia d'une fleur, ce qui tourne tout seul le violet de l'iris. */
@@ -2475,6 +2555,7 @@ button.copy.done {
 [data-theme='aurora'] .msg.orch.ext,
 [data-theme='frost-dark'] .msg.orch.ext,
 [data-theme='synthwave'] .msg.orch.ext,
+[data-theme='voxelvale-dark'] .msg.orch.ext,
 [data-theme='mist-dark'] .msg.orch.ext,
 [data-theme='glade-dark'] .msg.orch.ext{
   --who-c: oklch(from var(--who) 0.44 calc(c * 0.95) h);
@@ -3292,6 +3373,7 @@ button.copy.done {
 [data-theme='aurora'] .peek-item.orch.ext,
 [data-theme='frost-dark'] .peek-item.orch.ext,
 [data-theme='synthwave'] .peek-item.orch.ext,
+[data-theme='voxelvale-dark'] .peek-item.orch.ext,
 [data-theme='mist-dark'] .peek-item.orch.ext,
 [data-theme='glade-dark'] .peek-item.orch.ext{
   --who-c: oklch(from var(--who) 0.44 calc(c * 0.95) h);
@@ -3588,6 +3670,7 @@ button.copy.done {
 [data-theme='frost-dark'] .wv-flash,
 [data-theme='synthwave'] .wv-flash,
 [data-theme='graphite'] .wv-flash,
+[data-theme='voxelvale-dark'] .wv-flash,
 [data-theme='mist-dark'] .wv-flash,
 [data-theme='glade-dark'] .wv-flash{
   animation-name: wv-flash-dark;

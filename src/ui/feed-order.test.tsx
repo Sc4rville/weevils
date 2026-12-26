@@ -210,7 +210,7 @@ describe('bande projet', () => {
   })
 })
 
-it.each(['system','system-dark','swiss','console','aurora','frost','frost-dark','toy','light','dark','graphite','desert','synthwave','botanical','vaporwave','chalkdust','film','kiln','velvet','woodblock'])('keeps the recursive signature static until verified work and stops it again in %s', async theme=>{
+it.each(['system','system-dark','swiss','console','aurora','frost','frost-dark','toy','light','dark','graphite','desert','synthwave','botanical','vaporwave','chalkdust','film','kiln','velvet','woodblock','voxelvale','voxelvale-dark'])('keeps the recursive signature static until verified work and stops it again in %s', async theme=>{
  const identity={kind:'self-improvement' as const,installationId:'own',target:{machineId:'vps',projectId:'p',repo:'weevils'},evidence:'repository-identity' as const}
  project.workstream=identity
  document.documentElement.dataset.theme=theme

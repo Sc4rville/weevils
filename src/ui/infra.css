@@ -18,11 +18,13 @@
 :root[data-theme='kiln'],
 :root[data-theme='velvet'],
 :root[data-theme='woodblock'],
+:root[data-theme='voxelvale-dark'],
 :root[data-theme='mist-dark'],
 :root[data-theme='glade-dark']{
   --warn: #ffa347;
   --crit: #ffc27a;
 }
+:root[data-theme='voxelvale'],
 :root[data-theme='system'] {
   --warn: oklch(0.52 0.15 55);
   --crit: oklch(0.44 0.13 48);

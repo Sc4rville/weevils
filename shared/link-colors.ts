@@ -25,7 +25,7 @@ export const LINK_HUES: Record<LinkCategory, [number, number]> = {
   web: [70, 40],
 }
 
-const APP_THEMES = ['system', 'system-dark', 'swiss', 'console', 'aurora', 'frost', 'frost-dark', 'mist', 'glade', 'arcade', 'mist-dark', 'glade-dark', 'toy', 'y2003', 'light', 'dark', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'chalkdust', 'film', 'kiln', 'velvet', 'woodblock'] as const
+const APP_THEMES = ['system', 'system-dark', 'swiss', 'console', 'aurora', 'frost', 'frost-dark', 'mist', 'glade', 'arcade', 'mist-dark', 'glade-dark', 'toy', 'y2003', 'light', 'dark', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'chalkdust', 'film', 'kiln', 'velvet', 'woodblock', 'voxelvale', 'voxelvale-dark'] as const
 type AppTheme = (typeof APP_THEMES)[number]
 export type LinkTheme = AppTheme | `${AppTheme}-bubble` | `${AppTheme}-ext` | 'page-light' | 'page-dark'
 export const LINK_THEMES: LinkTheme[] = [...APP_THEMES, ...APP_THEMES.map((t) => `${t}-bubble` as const), ...APP_THEMES.map((t) => `${t}-ext` as const), 'page-light', 'page-dark']
@@ -107,6 +107,8 @@ const AGENT: Record<(typeof APP_THEMES)[number], { agent: Rgb; dl: number }> = {
   'glade-dark': { agent: ok(0.2, 0.006, 270), dl: 0.05 },
   toy: { agent: ok(0.957, 0.02, 292), dl: -0.05 },
   y2003: { agent: hexToRgb('#ffffff'), dl: -0.03 },
+  voxelvale: { agent: hexToRgb('#e1f4ff'), dl: -0.045 },
+  'voxelvale-dark': { agent: hexToRgb('#102234'), dl: 0.045 },
   light: { agent: hexToRgb('#b39bff'), dl: -0.075 },
   dark: { agent: hexToRgb('#5522b5'), dl: 0.07 },
   graphite: { agent: ok(0.82, 0, 0), dl: -0.045 },
@@ -125,7 +127,7 @@ const SYSTEM_LIGHT_SLOTS = [0.88, 0.875, 0.92, 0.915, 0.96, 0.955, 0.92, 0.91, 0
 /** System's tint under the person's own words in weevboss's thread (src/ui/dress.css --mine-bg): weevils' violet. */
 const SYSTEM_MINE = { light: ok(0.92, 0.05, 293), dark: ok(0.31, 0.075, 290) }
 /** Themes whose grounds are dark: their links are lighter than the grounds, the others darker. */
-const DARK = new Set<AppTheme>(['mist-dark', 'glade-dark', 'system-dark', 'console', 'aurora', 'frost-dark', 'dark', 'synthwave', 'vaporwave', 'chalkdust', 'film', 'kiln', 'velvet', 'woodblock'])
+const DARK = new Set<AppTheme>(['voxelvale-dark', 'mist-dark', 'glade-dark', 'system-dark', 'console', 'aurora', 'frost-dark', 'dark', 'synthwave', 'vaporwave', 'chalkdust', 'film', 'kiln', 'velvet', 'woodblock'])
 /** The worlds (src/ui/worlds.css): the 16 slots walk the whole circle like light's, at four lightnesses. */
 const world = (ls: number[], c: number) => arc(5, 342.5, ls, c)
 /** Frost's glass over its sky (src/ui/worlds.css): a veil of white over the lightest and the deepest light of each
@@ -211,6 +213,10 @@ function grounds(theme: LinkTheme): Rgb[] {
       return tones([AGENT.toy.agent, ...world([0.92, 0.89, 0.86, 0.83], 0.08), ok(0.92, 0.1, 95), ok(0.87, 0.075, 50), ok(0.89, 0.09, 155), ok(0.95, 0.035, 210), hexToRgb('#ffffff'), ok(0.9, 0.075, 292), ...world([0.87, 0.84, 0.81, 0.78], 0.16)], AGENT.toy.dl)
     case 'y2003':
       return tones([AGENT.y2003.agent, ...[...Y2003_SLOTS, ...Y2003_GROUNDS].map(hexToRgb)], AGENT.y2003.dl)
+    case 'voxelvale':
+      return tones([AGENT.voxelvale.agent, ...arc(35, 260, [0.805, 0.835, 0.865, 0.895], 0.069), ...['#ffdb93', '#fab48a', '#b1e19a', '#edf2da', '#acddeb'].map(hexToRgb)], AGENT.voxelvale.dl)
+    case 'voxelvale-dark':
+      return tones([AGENT['voxelvale-dark'].agent, ...arc(35, 260, [0.265, 0.295, 0.325, 0.355], 0.059), ...['#49311e', '#572d23', '#23513c', '#162e2a', '#204156'].map(hexToRgb)], AGENT['voxelvale-dark'].dl)
     case 'light':
       return [hexToRgb('#ffffff'), AGENT.light.agent, ...palette(0.8, 0.14), hexToRgb('#ffc64c'), hexToRgb('#ff9a3c'), hexToRgb('#7fe0a0'), ok(0.91, 0.045, 165)]
     case 'dark':

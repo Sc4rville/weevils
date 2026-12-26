@@ -6,7 +6,7 @@
 // from nothing in its slot, a finished one shrinks away in place.
 import { useEffect, useRef } from 'react'
 import type { Theme } from '../../src/ui/app-context.tsx'
-import { dressOf, drawn } from '../../src/ui/dress.ts'
+import { dressOf, drawn, useWorn } from '../../src/ui/dress.ts'
 
 type Star = { id: string; x: number; y: number; s: number; born: number; gone?: number }
 
@@ -30,6 +30,8 @@ function BitmapSky({ ids, onTap }: { ids: string[]; onTap?: () => void }) {
 }
 
 function CanvasSky({ ids, theme, onTap, reserve }: { ids: string[]; theme: Theme; onTap?: () => void; reserve: number }) {
+  // The device can change the star colour without changing the saved theme.
+  const worn = useWorn()
   const keep = useRef(reserve)
   keep.current = reserve
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -122,6 +124,6 @@ function CanvasSky({ ids, theme, onTap, reserve }: { ids: string[]; theme: Theme
     }
     raf = requestAnimationFrame(frame)
     return () => { cancelAnimationFrame(raf); ro.disconnect() }
-  }, [theme])
+  }, [theme, worn])
   return <canvas ref={canvas} className="nx-sky" onClick={onTap} aria-label={ids.length === 1 ? '1 agent at work' : `${ids.length} agents at work`} role="img" />
 }

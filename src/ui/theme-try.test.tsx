@@ -141,6 +141,9 @@ describe('the theme line of the settings', () => {
     act(() => setLang('en'))
     expect(rows().some((r) => r.endsWith('film stock'))).toBe(true)
     expect(rows().some((r) => r.endsWith('chalk dust'))).toBe(true)
+    await tap('Voxel Vale')
+    expect(theme).toBe('voxelvale')
+    expect(rows()[0]).toBe('themeVoxel Vale')
     // A retired theme is no longer in the list.
     expect(rows().some((r) => r.endsWith('carbon copy') || r.endsWith('terrazzo') || r.endsWith('coastal'))).toBe(false)
   })

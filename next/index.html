@@ -21,7 +21,7 @@
         // A retired theme paints as the kept one standing for it (src/ui/app-context.tsx RETIRED_THEMES).
         t = { coastal: 'mist', carbon: 'graphite', terrazzo: 'desert', paper: 'system', floe: 'frost', orbit: 'aurora', ribbon: 'system', zen: 'mist', deco: 'velvet', chalkboard: 'chalkdust', blueprint: 'woodblock', seaglass: 'glade', atlas: 'desert', crt: 'console', departures: 'console', newsprint: 'graphite' }[t] || t
         if (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) t = 'system-dark'
-        if (['mist', 'glade'].includes(t) && matchMedia('(prefers-color-scheme: dark)').matches) t += '-dark'
+        if (['mist', 'glade', 'voxelvale'].includes(t) && matchMedia('(prefers-color-scheme: dark)').matches) t += '-dark'
         if (t === 'frost' && matchMedia('(prefers-color-scheme: dark)').matches) t = 'frost-dark'
         document.documentElement.dataset.theme = t
         document.querySelector('meta[name="theme-color"]').content = t === 'system' ? '#F8F8FC' : t === 'system-dark' ? '#111116' : '#111111'

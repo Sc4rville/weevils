@@ -154,6 +154,7 @@
 [data-theme='kiln'] ::highlight(wv-ask),
 [data-theme='velvet'] ::highlight(wv-ask),
 [data-theme='woodblock'] ::highlight(wv-ask),
+[data-theme='voxelvale-dark'] ::highlight(wv-ask),
 [data-theme='mist-dark'] ::highlight(wv-ask),
 [data-theme='glade-dark'] ::highlight(wv-ask){
   background-color: rgb(255 255 255 / 0.24);

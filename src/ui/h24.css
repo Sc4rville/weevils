@@ -34,6 +34,8 @@
 :root[data-theme='kiln'] { --automated-ink: #bdeee4; }
 :root[data-theme='velvet'] { --automated-ink: #ffbdd6; }
 :root[data-theme='woodblock'] { --automated-ink: #f5bfd3; }
+:root[data-theme='voxelvale'] { --automated-ink: #75350f; }
+:root[data-theme='voxelvale-dark'] { --automated-ink: #ffda84; }
 :root[data-theme='graphite'] { --automated-ink: #165cdb; }
 .h24.band { overflow: hidden; }
 .h24-top { flex: none; }

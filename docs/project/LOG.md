@@ -4,6 +4,8 @@
 
 ## 2026-12
 
+- 2026-12-26 · Voxel Vale adds original pixel art and light and dark palettes to the theme picker. D-95, T-17.
+
 - 2026-12-24 · Second-machine installation activates vault election and the same phone relay. Disposable Linux copies kept the login and restored 400 MiB after both machines stopped. T-11, r1526, b3f2a8b4.
 
 - 2026-12-23 · A standby clones each GitHub project once, even when the leader has several worktrees. It reuses existing local clones. T-11, D-93.

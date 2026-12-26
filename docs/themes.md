@@ -181,6 +181,16 @@ bitmaps to the generator. The skeleton gives it three hooks the other themes ign
 « Contrast, not lines » holds as everywhere: the only edges are a control's bevel; links are not underlined, rows
 and windows stand apart by tone and space.
 
+## Voxel Vale
+
+One pick, `voxelvale`, follows the device’s light or dark setting. Both halves keep the square layout and the
+reading face. The display labels use the bundled Noto Sans Mono. Project colours run from clay through grass to
+mountain blue. Your messages sit on squares of turf with sunlit top edges.
+
+The original pixel drawings live in `src/ui/voxelvale` and `src/ui/dress.ts`. The little amber weevil also marks
+internal links. The valley fits between the composer's buttons and shrinks for the stop button. It drops out when
+other controls need the room. Keep the sky and band colours in sync with `shared/link-colors.ts`.
+
 ## A theme of your own
 
 The checklist above is for weevils' own themes, shipped to everyone in `src/styles.css`. A theme or a look that one
@@ -301,8 +311,8 @@ its own star, names in one of its accents. A pattern (ripples, chips, grids) sta
 2026-12-02: `coastal`, `carbon` and `terrazzo` left the selector: their identity was the pattern laid over the window
 (sand ripples, carbon smudges, stone chips), and without it nothing of their own was left.
 
-2026-12-18: the v1 list, chosen by the person (« tous les autres, tu me les vires »). 21 themes stay, `system` first:
-swiss, console, aurora, frost, mist, glade, arcade, toy, 2003, light, dark, desert, synthwave, botanical, vaporwave,
+The v1 list chosen on 18 December and extended on 26 December starts with `system`, followed by
+swiss, console, aurora, frost, mist, glade, arcade, toy, 2003, Voxel Vale, light, dark, desert, synthwave, botanical, vaporwave,
 chalk dust, film stock, kiln, velvet, woodblock, graphite. `paper`, `floe`, `orbit`, `ribbon`, `zen`, `deco`,
 `chalkboard`, `blueprint`, `seaglass`, `atlas`, `crt`, `departures` and `newsprint` left, with their styles, dress,
 fonts and labels; their entries below in the Log stay as history.

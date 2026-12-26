@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 22" shape-rendering="crispEdges">
+  <!-- A tiny valley between two stands of firs. Coordinates are whole pixels. -->
+  <defs>
+    <g id="fir">
+      <path fill="#623e2a" d="M5 10h2v5H5z"/>
+      <path fill="#18564a" d="M5 0h2v2h1v2h2v2H9v1h2v2h-1v1h2v2H0v-2h2V9H1V7h2V6H2V4h2V2h1z"/>
+      <path fill="#288757" d="M5 0h1v4H5v2H2V4h2V2h1zM4 6h3v2H5v1H1V7h3zM3 9h4v2H5v1H0v-2h3z"/>
+      <path fill="#80c555" d="M5 0h1v2H5zM4 2h1v2H4zM2 4h2v1H2zM3 6h2v1H3zM1 7h2v1H1zM2 9h2v1H2z"/>
+    </g>
+  </defs>
+  <path fill="#569593" d="M9 22v-7h6v-2h7v-2h5v3h6v2h6v3h18v-4h6v-3h4V9h6v4h4v3h7v6z"/>
+  <path fill="#75b6a1" d="M15 13h7v-2h5v2h-3v2h-9zM57 15h6v-3h4V9h6v2h-4v3h-4v2h-8z"/>
+  <use href="#fir" x="12" y="1"/>
+  <use href="#fir" x="4" y="6"/>
+  <use href="#fir" x="74" y="3"/>
+  <use href="#fir" x="81" y="6"/>
+  <!-- Terraces, with sunlight on the turf and an ochre cut face. -->
+  <path fill="#774129" d="M0 22v-3h9v-3h15v2h7v2h8v2zM59 22v-3h9v-2h9v-1h5v3h10v2h4v1z"/>
+  <path fill="#bb7441" d="M10 18h10v2h4v2H10zM25 21h5v1h-5zM69 19h8v3h-8zM80 20h6v2h-6z"/>
+  <path fill="#4a8f3d" d="M0 19h9v-3h15v2h7v2h8v2H27v-1h-5v-2H11v2H0zM59 19h9v-2h9v-1h5v3h10v2h4v1H85v-1h-6v-2h-7v1h-6v2h-7z"/>
+  <path fill="#aad84f" d="M0 19h9v-3h15v1H10v3H0zM24 18h7v1h-7zM31 20h8v1h-8zM59 19h9v1h-9zM68 17h9v-1h5v1h-4v1H68zM82 19h10v1H82z"/>
+  <path fill="#26664b" d="M27 15h1v3h-1zM70 14h1v3h-1zM73 15h1v2h-1z"/>
+  <path fill="#fc9429" d="M26 14h3v2h-3zM69 13h3v2h-3zM73 14h2v2h-2z"/>
+  <path fill="#ffef80" d="M27 14h1v1h-1zM70 13h1v1h-1zM74 14h1v1h-1z"/>
+</svg>

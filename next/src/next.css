@@ -620,6 +620,7 @@ html:root .setup-form .setup-choice { background: color-mix(in oklab, currentCol
 [data-theme='desert'] .nx-fx-busy,
 [data-theme='mist'] .nx-fx-busy,
 [data-theme='glade'] .nx-fx-busy,
+[data-theme='voxelvale'] .nx-fx-busy,
 [data-theme='arcade'] .nx-fx-busy{ color: oklch(0.55 0.22 150); }
 @keyframes nx-activity { 45% { opacity: .64; } }
 @media (prefers-reduced-motion: reduce) { .nx-fx-busy { animation: none; } }
@@ -1162,6 +1163,7 @@ html ::-webkit-scrollbar { display: none; }
 [data-theme='desert'] .nx-mo-busy .nx-mo-hot,
 [data-theme='mist'] .nx-mo-busy .nx-mo-hot,
 [data-theme='glade'] .nx-mo-busy .nx-mo-hot,
+[data-theme='voxelvale'] .nx-mo-busy .nx-mo-hot,
 [data-theme='arcade'] .nx-mo-busy .nx-mo-hot{ color: oklch(0.5 0.22 150); }
 .nx-mo-warn .nx-mo-hot { color: var(--warn, oklch(0.66 0.17 60)); }
 .nx-mo-crit .nx-mo-hot { color: var(--crit, oklch(0.55 0.14 50)); } /* a deeper amber, never red */

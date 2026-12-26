@@ -27,7 +27,26 @@ export type Dress = {
 /** The same part turned n times around the centre (a star's rays, petals, lobes). */
 const around = (d: string, n: number, from = 0): Part[] => Array.from({ length: n }, (_, i) => ({ d, rot: from + (360 / n) * i }))
 
+// Voxel Vale draws on a two-unit grid. Filled steps stay square when a sign turns.
+const pixels = (d: string): Drawing => ({ fill: true, parts: [{ d }] })
+const peak = pixels('M2 14h2v-2h2v-2h2V8h2V6h4v2h2v2h2v2h2v2h2v4h-4v-2h-2v-2h-2v-2h-4v2H8v2H6v2H2z')
+
 export const DRESS: Partial<Record<Theme, Dress>> = {
+  voxelvale: {
+    w: 2.5, cap: 'square', join: 'miter', crisp: true,
+    icons: {
+      star: pixels('M10 0h4v6h2v2h2v2h6v4h-6v2h-2v2h-2v6h-4v-6H8v-2H6v-2H0v-4h6V8h2V6h2z'),
+      arrow: pixels('M10 2h4v2h2v2h2v2h2v2h2v4h-4v-2h-2v-2h-2v12h-4V10H8v2H6v2H2v-4h2V8h2V6h2V4h2z'),
+      chevron: peak,
+      earlier: peak,
+      plus: pixels('M10 2h4v8h8v4h-8v8h-4v-8H2v-4h8z'),
+      close: { parts: around('M4 4h4v2h2v2h2v4H8v-2H6V8H4z', 4), fill: true },
+      agents: pixels('M2 4h20v4H2zM2 10h16v4H2zM2 16h20v4H2z'),
+      mic: pixels('M10 2h4v2h2v8h-2v2h-4v-2H8V4h2zM4 8h2v6h2v2h8v-2h2V8h2v8h-2v2h-4v2h4v2H6v-2h4v-2H6v-2H4z'),
+      search: pixels('M6 2h8v2h2v2h2v8h-2v2h2v2h2v2h2v2h-4v-2h-2v-2h-2v-2H6v-2H4v-2H2V6h2V4h2zM6 6v6h8V6z'),
+      check: pixels('M2 10h4v2h2v2h2v-2h2v-2h2V8h2V6h2V4h4v4h-2v2h-2v2h-2v2h-2v2h-2v2h-2v2H8v-2H6v-2H4v-2H2z'),
+    },
+  },
   // Estampe: a brush line, thick and round; the star is three tapered strokes of the brush.
   woodblock: {
     w: 2.75, cap: 'round', join: 'round',

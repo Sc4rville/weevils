@@ -1,13 +1,13 @@
 # Status
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
-_Updated 2026-12-24 by Codex · Automatic activation (b3f2a8b4)_
+_Updated 2026-12-26 by Codex · Voxel Vale (D-95)_
 **Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 ## Now
 - The new interface serves the compact sidebar. The running server includes queue attribution and adaptive reasoning. The timer still needs the signed updater fix. Check the two apps and the server independently before reporting installation.
 - For you distinguishes useful outcomes from finished attempts and checks every affected component (D-85). Requests and Proposals now use the same outcome rules (D-86). Next also groups direct questions and follow-ups beside active work (D-87). Inline answers still need installation and live verification. Provider handover and speed remain unverified in real use.
 - Pending recorded searches show their redacted queries beside weevboss, tied to the effective source session and cleared by matching results or stopped activity (D-77). Physical-phone and completed-only provider-event limits wait in T-24.
 - The weevil walks on a leaf, inspects a dewdrop, and yields immediately to the first posts. Loading, syncing and empty states have no visible captions. Conversation motion stays intact (D-48, D-51). Physical iPhone performance review waits in T-18.
-- Themes for v1: 21 kept by the person on 18 Dec (D-75), System first; 13 retired, each mapped to the closest kept one. Physical-phone review waits in T-17.
+- Themes for v1 include System first and 22 other choices, including Voxel Vale (D-95). Retired picks still map to their replacements. Physical-phone review waits in T-17.
 - First launch and Settings share Connections for machines, AI accounts, GitHub and verified keys (D-92). Phone setup and
   conversation choices follow. The first real request ends onboarding. The new flow still needs live release verification.
 - Every Claude Code and Codex session by project, on several machines (a main one, others through a tunnel), new work

@@ -84,11 +84,12 @@
 - **Next:** From 2026-12-30: run weevils looks --days 14 on the owner's install and propose what to remove from the feed (kinds never looked at or tapped). Not seen yet on a real phone: time in view on iOS, the beacon when the app is left.
 - **Updated:** 2026-12-16
 
-## T-17 · Six new themes: physical-phone review
+## T-17 · Themes on a physical phone
 - **Waits on:** agent · since 2026-12-17
 - **Next:** First take out the lines they draw (outlined cards, bubbles and box, rules under rows and headings, Arcade's outlined send button, Ribbon's bars): docs/design/audit-2026-12-17.md items 1-3, D-53. Then the owner's check on a physical phone: Safari, touch feedback, reduced motion (Chromium and WebKit at 320, 390 and 1440 px already passed).
+- Voxel Vale checked at phone and desktop sizes in Chromium and at phone size in WebKit. Include both modes on the next physical phone pass.
 - **Requests:** r1349
-- **Updated:** 2026-12-17
+- **Updated:** 2026-12-26
 
 ## T-18 · Living weevil: physical iPhone motion review
 - **Waits on:** owner · since 2026-12-17

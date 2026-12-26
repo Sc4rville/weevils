@@ -5,7 +5,7 @@ import { PANE_GROUNDS } from '../shared/link-colors'
 import { WORLDS } from '../src/ui/dress'
 // Themes added by the nightly theme runs (docs/themes.md): every one is held to the same measured bar. The four
 // original themes have their own hand-checked notes in src/styles.css (light's star relies on a halo, for instance).
-const ADDED = ['desert', 'synthwave', 'botanical', 'vaporwave', 'chalkdust', 'film', 'kiln', 'velvet', 'woodblock', 'swiss', 'console', 'aurora', 'toy', 'y2003'] as const
+const ADDED = ['desert', 'synthwave', 'botanical', 'vaporwave', 'chalkdust', 'film', 'kiln', 'velvet', 'woodblock', 'swiss', 'console', 'aurora', 'toy', 'y2003', 'voxelvale'] as const
 const css = ['src/styles.css', 'src/ui/h24.css'].map((f) => fs.readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '')
 type Lab = [number, number, number]
 const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
@@ -42,10 +42,12 @@ function vars(theme: string) {
 }
 
 it('lists every added theme in the selector', () => {
+  expect(THEMES.filter((id) => id !== 'system')).toHaveLength(22)
   for (const theme of ADDED) expect(THEMES).toContain(theme)
 })
 
-it.each(ADDED)('%s: text, working star, AutoMark and 24/7 title read on every band and sub-band; no red alert of its own', (theme) => {
+const ADDED_HALVES = [...ADDED, 'voxelvale-dark'] as const
+it.each(ADDED_HALVES)('%s: text, working star, AutoMark and 24/7 title read on every band and sub-band; no red alert of its own', (theme) => {
   const v = vars(theme)
   const dl = Number(v.dl)
   const bands = ['agent', 'h24', 'devil', 'devil-reply', 'calm', ...Array.from({ length: 16 }, (_, i) => `p${i}`)].flatMap((k) => {
@@ -62,7 +64,7 @@ it.each(ADDED)('%s: text, working star, AutoMark and 24/7 title read on every ba
   expect(v.alert, `${theme} sets no alert colour`).toBeUndefined()
 })
 
-it.each(ADDED)('%s: two project slots at least 2 apart stay distinct (For you cards, feed bands)', (theme) => {
+it.each(ADDED_HALVES)('%s: two project slots at least 2 apart stay distinct (For you cards, feed bands)', (theme) => {
   const v = vars(theme)
   const slots = Array.from({ length: 16 }, (_, i) => lab(v[`p${i}`]))
   for (let i = 0; i < 16; i++)
@@ -367,16 +369,27 @@ it('frost says its near-grey grounds again as oklch, the same values, where the 
   }
 })
 
-const NEW_GLASS = ['mist', 'glade'] as const
-it.each(NEW_GLASS)('%s follows the device, keeps its stored pick and supplies readable dark grounds', async theme => {
+const DEVICE_THEMES = ['mist', 'glade', 'voxelvale'] as const
+it.each(DEVICE_THEMES)('%s follows the device, keeps its stored pick and supplies readable dark grounds', async theme => {
   const { wornTheme, isTheme } = await import('../src/ui/app-context')
   expect(isTheme(theme)).toBe(true)
   expect(isTheme(`${theme}-dark`)).toBe(false)
   expect(wornTheme(theme, true)).toBe(`${theme}-dark`)
   for (const half of [theme, `${theme}-dark`]) {
-    for (const bg of grounds(half)) expect(ratio(lab(vars(half).ink), bg)).toBeGreaterThanOrEqual(7)
+    for (const bg of grounds(half)) expect(ratio(lab(vars(half).ink), bg), half).toBeGreaterThanOrEqual(7)
   }
-  for (const file of ['index.html', 'next/index.html']) expect(fs.readFileSync(file, 'utf8')).toContain("['mist', 'glade'].includes(t)")
+  for (const file of ['index.html', 'next/index.html']) expect(fs.readFileSync(file, 'utf8')).toContain("['mist', 'glade', 'voxelvale'].includes(t)")
+})
+
+it.each(['voxelvale', 'voxelvale-dark'])('%s keeps quiet text, the working star and the status bar legible', async half => {
+  const { themeColor } = await import('../src/ui/app-context')
+  const v = vars(half)
+  expect(themeColor('voxelvale', half.endsWith('-dark')).toLowerCase()).toBe(v.agent)
+  for (const bg of [...grounds(half), lab(v['vale-sky'])]) {
+    expect(ratio(lab(v.ink), bg)).toBeGreaterThanOrEqual(7)
+    expect(ratio(over(lab(v.ink), bg, Number(v['vale-quiet'])), bg)).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(lab(v.fluo), bg)).toBeGreaterThanOrEqual(3)
+  }
 })
 
 it.each(Object.entries(PANE_GROUNDS))('%s: check the surfaces under text and signs, including the 24/7 title', (theme, pane) => {

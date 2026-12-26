@@ -2,6 +2,10 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-95 · 2026-12-26 · Voxel Vale joins the v1 list as one device-aware theme
+- The list now has System and 22 other choices. This extends D-75 and keeps the existing order and retirement mappings.
+- The requested voxel look uses original pixel drawings and the existing square layout. See [Themes](../themes.md).
+
 ## D-94 · 2026-12-24 · Connecting a second computer through the phone relay starts vault election
 - D-90 now activates automatically after the installer builds the apps and checks vault access. The first machine keeps serving and publishes a held lease and encrypted state together. The standby checks the copy before starting.
 - This uses the existing consented GitHub vault and the outgoing HTTPS relay. Keep explicit private addresses, custom routes and SSH setups under the person's control. T-11, r1526.

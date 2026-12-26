@@ -6,12 +6,14 @@ import { createInterface } from 'node:readline'
 import { appendFileSync, mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { disposable, openApp, out, capture } from './live.mjs'
 
+import { galleries } from './first-use.mjs'
 import { groups, personas } from './rubric.mjs'
 import { references, referenceImage } from './references.mjs'
 
 disposable()
 const role = process.argv[2]
 const review = {
+  ...galleries,
   access:['access'], requests:['requests','expanded'],
   feedreview:['feed','clutter','invoice','missing']
 }
@@ -40,7 +42,7 @@ async function gallery(id, part) {
   }
   if (focused) {
     if (!['phone','desktop'].includes(part)) return answer(id,{isError:true,content:[]})
-    for (const key of review[role]) add(part+'-'+key)
+    for (const key of review[role][part]??review[role]) add(part+'-'+key)
     if (!content.length) return answer(id,{isError:true,content:[]})
   } else if (part==='benchmarks' && role==='compare') {
     for (const [name,ref] of Object.entries(references)) {

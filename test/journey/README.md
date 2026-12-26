@@ -11,7 +11,7 @@ From a trusted Linux checkout with Node 22, git, Docker and subscription access,
 
 Three subscription Opus testers then explore the completed task as a desktop newcomer, phone-only user and nontechnical French speaker. The desktop persona can run on Linux. It never counts as a Mac installation. Each tester gets a separate profile with only a Playwright MCP vision connection. It can look, click, move, scroll and flag friction. The report links to the frame the tester saw before reporting a problem. The verdict is self-reported, separate from the deterministic checks.
 
-## Nine permanent checks
+## Eleven permanent checks
 
 The private report starts with these comparisons. A cross means the problem was reproduced. A dash means evidence is missing. These checks are independent of the four journey steps. The nightly summary counts failures and inconclusive checks separately.
 
@@ -26,6 +26,12 @@ The private report starts with these comparisons. A cross means the problem was 
 | Requests clarity | A new Opus reader reviews purpose and next action on the list and an expanded row when available. |
 | For you integrity | After the successful file copy ask a real Codex worker for an invoice that is absent. Confirm the refusal from that exact session and check its feed classification after 30 seconds. Separately have Opus review clutter and misleading results. |
 | Running sessions | Compare the star pixels, accessible count and machine total with the working session rows in the sidebar. Use two projects and one side quest without a repository. |
+| Install trust | Read the install page and its disclosure. Check both AI choices, taps, visible status, server state and the recorded grant for each account independently. |
+| Site phone mockup | Capture the hero, handoff and session scenes at 390, 768 and 1440 CSS pixels. Measure placement, size and text under the camera cutout. An Opus designer reviews every width. |
+
+The browser visits tryweevils.com for release. For next it previews the installed snapshot’s own get server on loopback. This is a separate browser pass before account transfer. It never executes a command from a web page. The installer uses the fixed public URL above. The page captures the first screen and each phone illustration separately because the first screen has no phone. Reduced motion holds each demo at its final frame. The test allows 2 px of rounding from the illustration area's center, checks for at least 200 px of width, viewport clipping and a 2 px tolerance between the screen and its contents. These are review thresholds. The two-phone desktop handoff is a composition, so its individual phones do not need to occupy the same center.
+
+The installer runs noninteractively, with passwordless sudo on Linux. It does not exercise OS dialogs, the external relay or first-time provider authorization. On a completed install the harness classifies every nonblank terminal line in order. Only known categories leave the machine. Unknown text is masked and prevents a clean verdict. The two subscriptions are available before first app sign-in. A visible Connect tap must precede each grant. Status on an unrelated machine row is never evidence of AI consent. The review separates a missing choice from an unclear one. A newcomer evaluates both the default and expanded install instructions and the meaning of each Connect action. The scripted flow can still collect other evidence after a UI failure.
 
 The counter check runs last. Three real Codex sessions wait for bounded local signals. The app pins both projects, unpins one while its session works, pins it again, and lets the side quest finish. Count individual working rows only, excluding repeated project stars, finished conversations and unread titles. A sample is discarded if the active IDs change between the two views.
 

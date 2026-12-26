@@ -26,6 +26,7 @@ case "$1" in
     head=$(git ls-remote https://github.com/Sc4rville/weevils.git "refs/heads/$branch" | cut -f1)
     [[ $head =~ ^[a-f0-9]{40}$ && $(git -C "$HOME/weevils" log -1 --format=%s) == "weevils ${head:0:7}" ]]
     bash "$HOME/journey/install.sh" >"$HOME/.journey-tools" 2>&1
+    (cd "$HOME/journey" && node site.mjs "$2") >/dev/null 2>&1 || true
     ;;
   seed)
     cd "$HOME/journey"
@@ -49,6 +50,7 @@ JS
     rc=0
     mkdir -p evidence
     node phone.mjs >checkpoints 2>/dev/null || rc=1
+    node impressions.mjs >/dev/null 2>&1 || true
     if grep -q '^4 Codex finished' checkpoints; then node testers.mjs >/dev/null 2>&1 || rc=1; fi
     if [[ -f evidence/checks.json ]]; then node critics.mjs >/dev/null 2>&1 || true; fi
     if [[ -f evidence/checks.json ]]; then

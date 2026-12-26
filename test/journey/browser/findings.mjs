@@ -1,3 +1,4 @@
+import {firstFrames,trustResult,mockupResult} from './first-use.mjs'
 import fs from 'node:fs'
 import { textSafe } from './rubric.mjs'
 
@@ -43,6 +44,7 @@ export function workFindings(report,has){
   return {ok,cases,captured,revision,run}
 }
 export const frames = {
+  ...firstFrames,
   working:[...Object.keys(workCases).flatMap(k=>[k+'stars',k+'rows']),'machinecount'],
   access:['access'], latency:['reply','codexreply','claudetimeout','codextimeout'], automation:['automation','covered'],
   sleep:['sleep','automation'], models:['models'], projects:['projects'],
@@ -84,6 +86,15 @@ export function findings(src) {
   const work=workFindings(read(src+'/working.json'),has)
   row('working',work.ok,when(work.ok,'Les compteurs et la liste concordent.','Le nombre affiché et les sessions visibles ne concordent pas.'))
   rows.working.work=work
+  const site=read(src+'/site.json')
+  const trust=trustResult(read(src+'/trust.json'),site,read(src+'/newcomer.json'),has)
+  const mockup=mockupResult(site,read(src+'/designer.json'),has)
+  const revision=/^[a-f0-9]{7,40}$/.test(site.revision)?site.revision:''
+  const run=/^\d{8}T\d{9}Z$/.test(site.run)?site.run:''
+  row('trust',trust.ok,when(trust.accepted,'Chaque IA attend son propre clic.','Un compte ou un bouton ne suit pas le choix attendu.'))
+  rows.trust.audit={...trust,revision,run}
+  row('mockup',mockup.ok,site.channel==='next'?'Aperçu du site lancé depuis la version installée.':site.channel==='release'?'Site public en ligne.':'Source non vérifiée.')
+  rows.mockup.audit={...mockup,revision,run}
   return rows
 }
 

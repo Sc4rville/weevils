@@ -9,7 +9,7 @@ export function save(dir, raw) {
   fs.mkdirSync(dir, {recursive:true, mode:0o700})
   const files = JSON.parse(raw)
   for (const [file, text] of Object.entries(files)) {
-    if (!/^(?:(?:phone|desktop)-[a-z]+\.png|(?:checks|timings|probes|working)\.json|reference-(?:ChatGPT|Claude|Linear|Notion)\.(?:png|jpg)|routes\.json|(?:ceo|clicks|design|compare|skim)(?:-\d\d\.png|\.json)|(?:phone|desktop)-fields\.json|(?:fr|mobile|mac)(?:-\d\d\.png|\.jsonl|\.status))$/.test(file)) continue
+    if (!/^(?:(?:phone|desktop)-[a-z]+\.png|(?:checks|timings|probes|working|trust|site|newcomer|designer)\.json|reference-(?:ChatGPT|Claude|Linear|Notion)\.(?:png|jpg)|routes\.json|(?:ceo|clicks|design|compare|skim)(?:-\d\d\.png|\.json)|(?:phone|desktop)-fields\.json|(?:fr|mobile|mac)(?:-\d\d\.png|\.jsonl|\.status))$/.test(file)) continue
     const bytes = Buffer.from(text, 'base64')
     if (bytes.length > 3e6 || (file.endsWith('.png') && bytes.toString('hex',0,8) !== '89504e470d0a1a0a')) continue
     if (file.endsWith('.jpg') && bytes.toString('hex',0,3) !== 'ffd8ff') continue

@@ -54,6 +54,7 @@ async function connect(tool, modern) {
   mark(2, 'connecting ' + tool)
   let tapped = false
   try { await ui.connect(tool); tapped = true } catch { ui.note('tap-' + tool, 'failed') }
+  ui.trust.tap(tool,tapped)
   if (modern) {
     if (!tapped) await api('/connections', { id: tool, action: 'connect' })
     await until(120, async () => {
@@ -72,6 +73,7 @@ async function connect(tool, modern) {
   mark(2, tool + ' connected')
   if (modern) await ui.connected(tool)
   else await ui.shot(tool)
+  await ui.trust.stage('after'+tool,(await snapshot()).setup)
 }
 
 const timings = {}
@@ -120,6 +122,7 @@ async function journey() {
   await ui.shot('welcome', async page => {
     await page.getByText('Connect Claude', { exact: true }).first().waitFor()
   })
+  await ui.trust.stage('beforeai',(await snapshot()).setup)
   // Earlier onboarding makes the last connection preferred. Connections keeps the first.
   for (const tool of modern ? ['claude', 'codex'] : ['codex', 'claude']) await connect(tool, modern)
   await ui.enter()

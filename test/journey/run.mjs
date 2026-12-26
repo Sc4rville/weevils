@@ -92,12 +92,13 @@ function test(channel) {
         ?.split('/').pop().split('^')[0] || version
     }
     reason = 'Playwright setup failed'
-    const files = ['package.json','package-lock.json','install.sh','enable.sh','live.mjs','eyes.mjs','opus.mjs','rubric.mjs','references.mjs','critics.mjs','testers.mjs','probes.mjs','judge.mjs','working.mjs','pack.mjs']
+    const files = ['package.json','package-lock.json','install.sh','enable.sh','live.mjs','eyes.mjs','opus.mjs','rubric.mjs','references.mjs','critics.mjs','testers.mjs','probes.mjs','judge.mjs','working.mjs','trust.mjs','first-use.mjs','site.mjs','impressions.mjs','pack.mjs']
     const sources = Object.fromEntries(files.map(f => [f,file('browser/' + f)]))
     sources['phone.mjs'] = file('phone.mjs')
     const copy = 'const fs=require("node:fs");fs.mkdirSync("journey");for(const [f,s] of Object.entries(JSON.parse(fs.readFileSync(0))))fs.writeFileSync("journey/"+f,s)'
     requireOK(exec('node -e ' + quote(copy), JSON.stringify(sources)))
     requireOK(exec('bash journey/install.sh >.journey-tools 2>&1', undefined, 600))
+    exec('cd journey && node site.mjs ' + channel + ' >/dev/null 2>&1', undefined, 120)
     step = 2
     reason = 'subscription missing or expiring'
     const credentials = subscriptions()
@@ -112,6 +113,8 @@ function test(channel) {
     if (last) step = Number(last.replace('FAIL ', '')[0])
     if (failure) reason = failure[2]
     const passedAPI = phone.status === 0 && last === '4 Codex result in For you'
+    if (marks.includes('1 device signed in'))
+      exec('cd journey && node impressions.mjs 2>/dev/null', undefined, 450)
     if (marks.includes('4 Codex finished, waiting for For you'))
       exec('cd journey && node testers.mjs 2>/dev/null', undefined, 480)
     // A critique never changes the journey's result. Even partial journeys
@@ -145,7 +148,9 @@ function test(channel) {
   writeFileSync(dir+'/run.json',JSON.stringify({revision,version,step,passed,reason,auth,marks}))
   if (!passed) process.exitCode = 1
   let summary = passed ? '✓ Claude replied, Codex result in For you' : '✗ step ' + step + ' · ' + reason
-  const checks=Object.values(findings(dir))
+  const named=findings(dir)
+  const checks=Object.values(named)
+  if(named.trust.audit.accepted===false)summary+=' · ✗ AI consent'
   const red=checks.filter(c=>c.ok===false).length
   const unknown=checks.filter(c=>c.ok===null).length
   if (red) summary += ' · '+red+'/'+checks.length+' issues'

@@ -4,9 +4,12 @@
  const titles={
    access:'Où trouver le code d’accès ?',latency:'Réponse en 5 s ou moins',automation:'Automatisations en 2 s',
    sleep:'Plus de « Sleep mode »',models:'Version exacte de Claude',projects:'Projets GitHub publics',
-   requests:'Demandes compréhensibles',feed:'For you clair et fiable',working:'Étoiles et sessions visibles'
+   requests:'Demandes compréhensibles',feed:'For you clair et fiable',working:'Étoiles et sessions visibles',
+   trust:'Installation et accord pour l’IA',mockup:'Téléphone sur le site'
  }
  const method={
+   trust:'Installation sans ouverture publique ni mise à jour automatique. Sous Linux, le banc ne demande pas de mot de passe administrateur. Les deux abonnements sont présents avant l’ouverture de l’application. Le test vérifie les boutons, les clics et les autorisations enregistrées. Opus évalue les explications. Les messages du terminal sont résumés et évalués selon une grille fixe.',
+   mockup:'Le premier écran ne contient aucun téléphone. Les deux scènes suivantes sont capturées avec les animations réduites. Mesure par rapport au centre de la zone illustrée, avec une tolérance de 2 px. Minimum retenu pour le test de taille, 200 px de large, sans débordement ni texte caché. Le designer juge aussi la lisibilité et l’équilibre.',
    access:'Première ouverture sans le lien personnel. Le test du parcours utilise ensuite le lien de l’installation. Le champ du code est masqué.',
    latency:'Du toucher à la réponse exacte visible. Un calcul différent par moteur, dans le même fil, Claude en premier. Cible de 2 à 5 s, plus rapide accepté. Un essai ne mesure pas la vitesse habituelle.',
    automation:'De la sélection de la première automatisation au chargement de ses données et de sa fiche. Seuil de 2 s choisi pour ce test. Le geste pour fermer le menu est compté séparément.',
@@ -18,6 +21,8 @@
    feed:'Un agent examine le fil avant et après une tâche impossible. Codex confirme que la facture demandée manque. Le test vérifie si For you range cette réponse parmi les résultats. Le texte peut expliquer l’échec même si le classement est faux.'
  }
  const history={
+   trust:['Accord corrigé et livré sur les deux versions. Le 4 décembre, vérifier Claude par une vraie réponse lançait déjà une requête dès l’accueil. Le 5, le choix explicite est devenu obligatoire. Depuis le 23, next vérifie la connexion enregistrée après le clic sans demander une réponse au modèle. L’explication de la réutilisation du compte reste absente depuis le début.','66cbd251','b67984eb','baa8037f','5ce3394c'],
+   mockup:['Jamais corrigé dans « Say it once ». Depuis le 27 novembre, la maquette est ancrée à droite et le titre de la session commence à la hauteur de l’encoche. La scène avec deux téléphones ajoutée le 17 décembre est distincte. Les deux versions utilisent le même fichier.','17f40afe','c760e79a'],
    access:['Déjà livré. Le lien direct évite la saisie. Le texte sans lien ne dit toujours pas où trouver le code.','e8066e33','b415891c'],
    latency:['Déjà livré. La prise en charge des messages venus de ChatGPT a été accélérée. Cela ne garantit pas une réponse complète dans l’application.','76d00eda'],
    automation:['Le nouvel aperçu était déjà livré. Sur next, la fermeture automatique du menu concerne uniquement Connections.','905a6465','3450fe0a'],
@@ -69,11 +74,107 @@
      }
    }
  }
+ function firstUse(detail,k,key,finding){
+   const audit=finding.audit
+   const show=(host,view,step,label)=>{
+     const shot=data[k].shots[view+'-'+step]
+     if(!shot)return
+     const b=add(host,'button')
+     const img=add(b,'img')
+     img.alt=label
+     img.loading='lazy'
+     img.src=shot.path
+     b.append(label)
+     b.onclick=()=>open(shot.path)
+     if(data[k].approved&&shot.diff?.count)add(host,'button','Écart').onclick=()=>open('diff-'+shot.path)
+   }
+   const opinion=(host,label,r)=>{
+     const p=add(host,'p')
+     add(p,'strong',(r.clear===true?'✓ ':r.clear===false?'✗ ':'— ')+label+' · ')
+     p.append(r.why??'Avis Opus indisponible.')
+   }
+   if(key==='mockup'){
+     for(const {w,mockup:m,voice,design,ok} of audit.widths){
+       const box=add(detail,'details',null,'counter')
+       const title=add(box,'summary')
+       add(title,'b',ok===true?'✓ ':ok===false?'✗ ':'— ',ok===true?'pass':ok===false?'fail':'')
+       title.append('Écran '+w+' px')
+       if(m.ok!==null){
+         title.append(' · '+(Math.abs(m.offset)<=2?'centré':Math.abs(m.offset)+' px à '+(m.offset>0?'droite':'gauche')))
+         const fit=m.clipped?'Le téléphone dépasse de l’écran.':m.fit?'L’image remplit bien le cadre.':'L’image ne remplit pas le cadre.'
+         add(box,'p','« Say it once » · '+m.width+' × '+m.height+' px. '+fit+(m.overlap?' L’encoche couvre '+m.overlap+' px de texte.':''))
+       }
+       if(voice.ok!==null)add(box,'p','« Think out loud » · '+voice.width+' × '+voice.height+' px. '+(w===1440?'Deux téléphones côte à côte.':Math.abs(voice.offset)<=2?'Téléphone centré.':'Décalage de '+voice.offset+' px.'))
+       opinion(box,'Designer Opus',design)
+       if(m.overlap&&m.top&&!m.clipped){
+         const frame=w===390?'phone-mockup':w===768?'desktop-mockuptablet':'desktop-mockup'
+         const path=data[k].shots[frame].path
+         const rect={x:Math.round((w-m.width)/2+m.viewport),y:m.top,width:m.width,height:65}
+         const crop=picture(box,path,'Voir le titre sous l’encoche',path,rect)
+         crop.className='notch'
+         Object.assign(crop.firstChild.style,{width:rect.width+'px',objectPosition:(-rect.x)+'px '+(-rect.y)+'px'})
+         add(box,'p','Gênant · Placer le titre sous l’encoche.','hint')
+       }
+       const shots=add(box,'div',null,'proofs')
+       for(const [id,title] of [['mockup','Say it once'],['voice','Think out loud'],['hero','Accueil']])
+         show(shots,w===390?'phone':'desktop',id+(w===768?'tablet':''),title)
+     }
+     return
+   }
+   if(audit.run)$('run').append(' / Installation et site · '+data[k].result.version+' '+audit.revision+' · Run '+audit.run)
+   const pair=(id,parent=detail)=>{
+     const shots=add(parent,'div',null,'proofs')
+     show(shots,'phone',id,'Téléphone')
+     show(shots,'desktop',id,'Ordinateur')
+   }
+   if(audit.accepted!==null){
+     const grants=add(detail,'p')
+     add(grants,'strong',audit.accepted?'✓ Accord explicite':'✗ Accord à vérifier',audit.accepted?'pass':'fail')
+     const names=audit.order.map(t=>t==='claude'?'Claude':'Codex')
+     if(audit.accepted)grants.append(' · '+names.join(' puis ')+'.')
+   }
+   if(audit.accepted&&audit.revision==='63d8648')add(detail,'p','Le seul « Connected » au départ concerne la machine.')
+   pair('beforeai')
+   const timeline=add(detail,'details',null,'counter')
+   add(timeline,'summary','Du premier clic à la connexion des deux IA')
+   opinion(timeline,'Avant de copier',audit.reviews.install)
+   pair('hero',timeline)
+   pair('install',timeline)
+   opinion(timeline,audit.folded?'Explication repliée par défaut':'Explication',audit.reviews.explained)
+   pair('explained',timeline)
+   const prompts={
+     packages:'✓ Outils manquants téléchargés dans le dossier personnel, sans accès administrateur.',
+     install:'✓ Installation annoncée avec sa durée approximative.',
+     tools:'✓ Préparation des outils.',
+     download:'✓ Téléchargement de weevils.',
+     settings:'✗ « Your settings » ne précise pas les réglages modifiés.',
+     prepare:'✗ « Getting it ready » ne décrit aucune action précise.',
+     service:'✗ Le service en arrière-plan est annoncé sans expliquer son rôle.',
+     start:'✓ Démarrage de weevils.',
+     open:'✓ Le lien ouvre la session et doit rester privé.',
+     link:'✓ Lien personnel masqué.',
+     brew:'✓ Le mot de passe demandé sert à installer Homebrew.',
+     apple:'✗ La modification des outils Apple reste vague.',
+     password:'✓ Le mot de passe sert à installer les outils manquants.',
+     sudo:'✗ La commande administrateur demande des connaissances techniques.',
+     unknown:'— Message non reconnu et masqué par précaution.'
+   }
+   if(audit.prompts.length){
+     const asks=audit.prompts.filter(k=>['password','brew','apple'].includes(k)).length
+     add(timeline,'p',audit.prompts.includes('unknown')?'Dialogue incomplet.':asks?asks+' demande(s) de mot de passe.':'Aucune question dans le terminal. Voici les étapes affichées, dans l’ordre.')
+     const list=add(timeline,'ol')
+     for(const id of audit.prompts)add(list,'li',prompts[id])
+   }
+   for(const tool of audit.order){
+     opinion(timeline,tool==='claude'?'Connect Claude':'Connect Codex',audit.reviews[tool])
+     pair('after'+tool,timeline)
+   }
+ }
  const section=$('recurrence')
  const pair=data.release?.result.revision==='424a0c7' && data.next?.result.revision==='896415c'
  const failures=Object.keys(titles).filter(key=>linux.length===2 && linux.every(k=>data[k].findings[key].ok===false)).length
  if(failures && count===all.length) $('headline').textContent=failures+' problèmes sur '+Object.keys(titles).length+' se reproduisent sur les deux versions.'
- add(section,'h2','Les neuf points signalés')
+ add(section,'h2','Les onze points signalés')
  add(section,'p','✓ Aucun souci observé · ✗ problème reproduit · — non vérifié. Touchez une ligne pour voir les captures et l’historique.','hint')
  if(pair) {
    const invoice=data.release.findings.feed.excluded===false && data.next.findings.feed.excluded===true
@@ -114,6 +215,10 @@
            p.append('. La cause reste à vérifier.')
          }
        }
+       if(key==='trust'||key==='mockup'){
+         firstUse(detail,k,key,finding)
+         continue
+       }
        if(key==='working'){
          if(finding.pictures.length)workTable(detail,k,finding.work)
          continue
@@ -147,8 +252,14 @@
        if(a && b && mismatch(a.young) && mismatch(b.young) && mismatch(a.unpinned) && b.unpinned.ok===true)
          line.after(Object.assign(document.createElement('p'),{textContent:'Trois étoiles, deux lignes sur les deux versions au démarrage d’une conversation sans dépôt. Pour un projet désépinglé, seule la v1.1.1 perd la ligne.'}))
      }
+     const first=key==='trust'||key==='mockup'
+     const examined=pair&&!os&&first&&data.release.findings[key].audit.revision==='424a0c7'&&data.next.findings[key].audit.revision==='63d8648'
+     if(examined&&key==='trust'&&keys.every(k=>data[k].findings.trust.audit.accepted===true))
+       line.after(Object.assign(document.createElement('p'),{textContent:'Aucune connexion automatique à une IA reproduite. Un clic suffit pour utiliser le compte déjà présent. Rien ne le précise avant de cliquer. Le site ne précise pas non plus ce que les agents pourront faire sur l’ordinateur.'}))
+     if(examined&&key==='mockup')
+       line.after(Object.assign(document.createElement('p'),{textContent:'Dans « Say it once », le téléphone est décalé à droite et l’encoche coupe le mot weevboss aux trois tailles. Le défaut le plus visible est sur tablette.'}))
      add(detail,'p',method[key],'hint')
-     if(pair && !os && (key!=='working' || (data.release.findings.working.work.revision==='424a0c7' && data.next.findings.working.work.revision==='9d199af'))){
+     if(pair && !os && (!first || examined) && (key!=='working' || (data.release.findings.working.work.revision==='424a0c7' && data.next.findings.working.work.revision==='9d199af'))){
        const [why,...commits]=history[key]
        const p=add(detail,'p',why)
        if(key==='working'){

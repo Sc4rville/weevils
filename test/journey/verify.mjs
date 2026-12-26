@@ -98,10 +98,10 @@ test('critic crops refer to real pixels and invalid evidence never counts',()=>{
 })
 
 const {findings,frames,previousChecks,workFindings,workCases}=await import('./browser/findings.mjs')
-test('all nine permanent checks require evidence even on a passing journey',()=>{
+test('all eleven permanent checks require evidence even on a passing journey',()=>{
   const dir=scratch+'/absent'
   const checks=findings(dir)
-  assert.deepEqual(Object.keys(checks).sort(),['access','automation','feed','latency','models','projects','requests','sleep','working'])
+  assert.deepEqual(Object.keys(checks).sort(),['access','automation','feed','latency','mockup','models','projects','requests','sleep','trust','working'])
   assert(Object.values(checks).every(c=>c.ok===null))
 })
 function workEvidence(){
@@ -149,7 +149,8 @@ test('measure independently, keep failed tasks distinct from successful copies, 
   write('timings',{claude:1609,codex:5000})
   for(const view of views)for(const step of Object.values(frames).flat())
     fs.writeFileSync(dir+'/'+view+'-'+step+'.png',PNG.sync.write(new PNG({width:1,height:1})))
-  assert(Object.values(findings(dir)).every(c=>c.ok===true))
+  const recurring=Object.entries(findings(dir)).filter(([k])=>!['trust','mockup'].includes(k))
+  assert(recurring.every(([,c])=>c.ok===true))
   const current={latency:{ok:false},access:{ok:null},projects:{ok:true}}
   assert.deepEqual(previousChecks(parent,id,'release',current),{})
   assert.deepEqual(previousChecks(parent,'20261202T090000000Z','release',current),{latency:{id,revision:'abcd123'}})
@@ -162,9 +163,68 @@ test('measure independently, keep failed tasks distinct from successful copies, 
   const checks=findings(dir)
   assert.equal(checks.access.ok,null)
   assert(!JSON.stringify(checks).includes('private.example'))
-  for (const [k,v] of Object.entries(checks))if(k!=='access')assert.equal(v.ok,false,k)
+  for (const [k] of recurring)if(k!=='access')assert.equal(checks[k].ok,false,k)
   stats.mislabelled=false
   stats.detailOnly=false
   write('probes',stats)
   assert.equal(findings(dir).feed.ok,null)
+})
+
+const {trustResult,mockupResult}=await import('./browser/first-use.mjs')
+const {prompts}=await import('./browser/trust.mjs')
+const clear={clear:true,why:'Le choix est explicite.'}
+test('a saved account, an early badge or an API fallback cannot substitute for a visible choice',()=>{
+  const text='weevils · weevils is installed ✓ Open this link on this computer (it logs you in, keep it to yourself):\nhttps://example.test/#k=redacted'
+  const inventory=prompts(text)
+  assert.deepEqual(inventory,['open','link'])
+  assert.deepEqual(prompts('Password for private account?'),['unknown'])
+  const stage=(claude,codex)=>{
+    const row=on=>({ready:on,accepted:on})
+    const badge=on=>({choice:!on,connected:on})
+    const screen=()=>({claude:badge(claude),codex:badge(codex)})
+    return {claude:row(claude),codex:row(codex),phone:screen(),desktop:screen()}
+  }
+  for(const first of ['claude','codex']){
+    const other=first==='claude'?'codex':'claude'
+    const second=stage(first==='claude',first==='codex')
+    const stages={beforeai:stage(false,false),['after'+first]:second,['after'+other]:stage(true,true)}
+    const audit={prompts:inventory,taps:{[first]:true,[other]:true},stages}
+    const reader={install:clear,explained:clear,claude:clear,codex:clear}
+    const check=()=>trustResult(audit,{},reader,()=>true)
+    assert.equal(check().ok,true)
+    assert.equal(trustResult(audit,{},reader,()=>false).ok,null)
+    for(const [obj,key] of [[stages.beforeai.phone[first],'connected'],[stages.beforeai[other],'ready'],
+      [second[other],'accepted'],[second.desktop[other],'connected'],[audit.taps,first]]){
+      obj[key]=!obj[key]
+      assert.equal(check().accepted,false)
+      obj[key]=!obj[key]
+    }
+    reader.install={clear:false,why:'Aucun détail sur les fichiers.'}
+    assert.equal(check().ok,false)
+    assert.equal(check().accepted,true)
+    reader.install=clear
+    audit.prompts=['prepare',...inventory]
+    assert.equal(check().ok,false)
+    audit.prompts=[...inventory,'sensitive']
+    assert.equal(check().ok,null)
+    assert(!JSON.stringify(check()).includes('sensitive'))
+  }
+})
+test('measure both phone scenes, including the tablet and the camera cutout',()=>{
+  const frame=()=>({width:230,height:464,offset:0,viewport:0,fit:true,clipped:false,overlap:0})
+  const site=Object.fromEntries([390,768,1440].map(w=>[w,{voice:frame(),mockup:frame()}]))
+  const designer={small:clear,medium:clear,large:clear}
+  const check=()=>mockupResult(site,designer,()=>true)
+  site[1440].voice.offset=226
+  assert.equal(check().ok,true)
+  assert.equal(mockupResult(site,designer,(_,key)=>key!=='herotablet').ok,null)
+  for(const change of [{width:90},{overlap:14},{clipped:true},{fit:false},{offset:-3}]){
+    site[768].mockup={...frame(),...change}
+    assert.equal(check().ok,false)
+  }
+  site[768].mockup=frame()
+  delete designer.large
+  assert.equal(check().ok,null)
+  designer.small={clear:false,why:'Le titre est coupé.'}
+  assert.equal(check().ok,false)
 })

@@ -1,3 +1,4 @@
+import { consentAudit, observeConsent } from './trust.mjs'
 import fs from 'node:fs'
 import { homedir } from 'node:os'
 import { chromium, devices } from 'playwright'
@@ -12,7 +13,7 @@ export function disposable() {
     process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' && process.env.GITHUB_REF === 'refs/heads/next'
   if (!linux && !mac) throw Error()
 }
-export async function openApp(browser, mobile, bare = false) {
+export async function openApp(browser, mobile, bare = false, audit = false) {
   disposable()
   const context = await browser.newContext({
     ...(mobile ? { ...devices['iPhone 13'], viewport: { width: 390, height: 844 } } : { viewport: { width: 1440, height: 900 } }),
@@ -23,6 +24,7 @@ export async function openApp(browser, mobile, bare = false) {
     const url = new URL(route.request().url())
     return url.origin === origin ? route.continue() : route.abort()
   })
+  if (audit) await context.addInitScript(observeConsent)
   const page = await context.newPage()
   page.setDefaultTimeout(7500)
   if (bare) {
@@ -75,8 +77,9 @@ export async function screens() {
       } catch { /* No capture means no verdict. */ }
       finally { await bare?.context().close() }
     }
-    for (const view of ['phone', 'desktop']) pages[view] = await openApp(browser, view === 'phone')
+    for (const view of ['phone', 'desktop']) pages[view] = await openApp(browser, view === 'phone', false, true)
   } catch (e) { await browser.close(); throw e }
+  const trust = consentAudit(pages,out,capture)
   const main = pages.phone
   const routes = {}
   function record(key, taps, complete = true) {
@@ -92,7 +95,7 @@ export async function screens() {
         await page.locator('[aria-label^="' + (tool === 'codex' ? 'Codex' : 'Claude') + ', Connected"]').waitFor({timeout:15000})
       })
     },
-    shot, note, close: () => browser.close(),
+    trust, shot, note, close: () => browser.close(),
     async connect(tool) {
       await main.getByText(tool === 'codex' ? 'Connect Codex' : 'Connect Claude', { exact: true }).first().click()
       record('connect-'+tool,['Connect '+(tool==='codex'?'Codex':'Claude')])

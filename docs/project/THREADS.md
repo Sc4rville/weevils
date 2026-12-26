@@ -16,6 +16,7 @@
 
 ## T-3 · The new-user path, checked on a fresh install
 - **Waits on:** agent · since 2026-12-05
+- **26 December** · On both fresh Linux installs, each saved AI account waited for its own tap. Neither explains the reuse before that choice. On both sites the camera cutout obscures the session title at 390, 768 and 1440 px. No automatic AI connection reproduced.
 - **26 December** · The star counter includes a working side quest immediately. The sidebar waits for two messages. The public release also hides a working project when unpinned. The counter check keeps the two cases separate.
 - **26 December** · Only next explicitly excluded the missing-invoice attempt from results. Both Linux installs left a completed copy under “About to start”. The first Claude answer took about 1.6 seconds on each. The first Codex answer took over 10 seconds on both. The automation loaded in under a second but stayed behind the menu on the phone. The public GitHub family check passed. Private discovery remains unverified.
 - **26 December** · The private journey report now groups five Opus perspectives by cause. On the release, the completed task was below the onboarding questions. Opening the finished session through the menu took three taps on the release and two on next in these runs. Switching theme took four on each. Suggestions remain evidence for review.

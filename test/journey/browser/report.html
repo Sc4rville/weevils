@@ -70,7 +70,13 @@ dialog button{z-index:1}dialog .detail{overflow:hidden}dialog button{position:st
 #recurrence img{max-width:210px;height:148px;object-fit:contain;object-position:bottom;margin-bottom:6px}
 @media(max-width:480px){#recurrence .checkrow{font-size:14px;grid-template-columns:1fr 49px 49px}#recurrence img{max-width:180px}}
 #recurrence .counts{display:grid;align-items:center;grid-template-columns:1fr 54px 54px;font-size:14px;max-width:500px;min-height:40px}
-#recurrence .counter summary{padding:5px 0}
+#recurrence .counter summary{padding:10px 0}
+#recurrence .counter summary:before{content:'›';display:inline-block;margin-right:8px}
+#recurrence .counter[open] summary:before{transform:rotate(90deg)}
+#recurrence .counter summary.counts:before{display:none}
+#recurrence .counter ol{padding-left:24px;font-size:15px;max-width:65ch}
+#recurrence .counter li{margin:6px 0}
+#recurrence .counter .notch img{height:65px;max-width:none;object-fit:none;margin:0}
 #recurrence .counter .proofs{margin-bottom:14px}
 #recurrence .counter img{max-width:min(42vw,295px);height:auto;max-height:300px}
 </style></head>

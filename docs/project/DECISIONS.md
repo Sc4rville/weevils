@@ -2,6 +2,10 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-96 · 2026-12-26 · The real first journey runs separately from merge checks
+- A fresh machine uses current subscription access only, never refresh credentials. Use the app's HTTP delivery and For you feed to verify the result. A successful process or a saved login alone cannot pass.
+- A nightly run can send a single checkpoint summary. Keep secrets away from the public Mac smoke test and its artifacts.
+
 ## D-95 · 2026-12-26 · Voxel Vale joins the v1 list as one device-aware theme
 - The list now has System and 22 other choices. This extends D-75 and keeps the existing order and retirement mappings.
 - The requested voxel look uses original pixel drawings and the existing square layout. See [Themes](../themes.md).

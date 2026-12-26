@@ -1,0 +1,21 @@
+# Inactive template. Use a protected environment restricted to reviewed next
+# commits. The runner is destroyed by GitHub. No captures, artifacts or caches.
+name: Subscription journey
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  journey:
+    if: github.ref == 'refs/heads/next'
+    environment: journey
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash test/journey/mac.sh install
+      - run: bash test/journey/mac.sh seed
+        env:
+          JOURNEY_ACCESS: ${{ secrets.JOURNEY_ACCESS }}
+      - run: bash test/journey/mac.sh phone

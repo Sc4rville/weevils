@@ -12,6 +12,7 @@
     "next:build": "tsc --noEmit -p next && vite build -c next/vite.config.ts",
     "next:watch": "vite build -c next/vite.config.ts --watch",
     "test": "vitest run",
+    "journey": "node test/journey/run.mjs",
     "sim": "node server/weevbook/sim/main.ts",
     "icons": "node scripts/make-icons.mjs",
     "i18n:check": "node scripts/check-i18n.mjs",

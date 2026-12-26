@@ -4,6 +4,8 @@
 
 ## 2026-12
 
+- 2026-12-26 · A disposable Linux journey now checks a real first reply and delegated result on both published channels. The expanded result lost three details on both. D-96, T-3.
+
 - 2026-12-26 · Voxel Vale adds original pixel art and light and dark palettes to the theme picker. D-95, T-17.
 
 - 2026-12-24 · Second-machine installation activates vault election and the same phone relay. Disposable Linux copies kept the login and restored 400 MiB after both machines stopped. T-11, r1526, b3f2a8b4.

@@ -96,3 +96,43 @@ test('critic crops refer to real pixels and invalid evidence never counts',()=>{
   assert.deepEqual(findings[0].rect,{x:25,y:0,width:50,height:40})
   assert.equal(PNG.sync.read(fs.readFileSync(dir+'/'+findings[0].image)).data[0],27)
 })
+
+const {findings,frames,previousChecks}=await import('./browser/findings.mjs')
+test('all eight permanent checks require evidence even on a passing journey',()=>{
+  const dir=scratch+'/absent'
+  const checks=findings(dir)
+  assert.deepEqual(Object.keys(checks).sort(),['access','automation','feed','latency','models','projects','requests','sleep'])
+  assert(Object.values(checks).every(c=>c.ok===null))
+})
+test('measure independently, keep failed tasks distinct from successful copies, trace prior greens',()=>{
+  const parent=scratch+'/history'
+  const id='20261201T090000000Z'
+  const dir=parent+'/'+id+'/release'
+  fs.mkdirSync(dir,{recursive:true})
+  const data={load:2000,proposalSleep:false,defaultSleep:false,listed:true,exact:true}
+  const conviction={clear:true,why:'Le bouton explique le choix.'}
+  const stats={phone:data,desktop:{...data},git:true,grouped:true,failedTask:true,mislabelled:false,detailOnly:true,
+    access:conviction,requests:conviction,feedreview:conviction}
+  const write=(key,value)=>fs.writeFileSync(dir+'/'+key+'.json',JSON.stringify(value))
+  write('run',{revision:'abcd123'})
+  write('probes',stats)
+  write('timings',{claude:1609,codex:5000})
+  for(const view of views)for(const step of Object.values(frames).flat())
+    fs.writeFileSync(dir+'/'+view+'-'+step+'.png',PNG.sync.write(new PNG({width:1,height:1})))
+  assert(Object.values(findings(dir)).every(c=>c.ok===true))
+  const current={latency:{ok:false},access:{ok:null},projects:{ok:true}}
+  assert.deepEqual(previousChecks(parent,id,'release',current),{})
+  assert.deepEqual(previousChecks(parent,'20261202T090000000Z','release',current),{latency:{id,revision:'abcd123'}})
+  Object.assign(stats.phone,{proposalSleep:true,load:2001,exact:false})
+  Object.assign(stats,{mislabelled:true,grouped:false,access:{clear:true,why:'https://private.example'},requests:{clear:false,why:'Rien ne dit quoi faire.'}})
+  write('probes',stats)
+  write('timings',{claude:1500,codex:5001})
+  const checks=findings(dir)
+  assert.equal(checks.access.ok,null)
+  assert(!JSON.stringify(checks).includes('private.example'))
+  for (const [k,v] of Object.entries(checks))if(k!=='access')assert.equal(v.ok,false,k)
+  stats.mislabelled=false
+  stats.detailOnly=false
+  write('probes',stats)
+  assert.equal(findings(dir).feed.ok,null)
+})

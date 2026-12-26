@@ -53,9 +53,26 @@ dialog button{z-index:1}dialog .detail{overflow:hidden}dialog button{position:st
  #critics .crop img{max-height:160px}#critics h3{font-size:15px}#critics h3 small{font-size:12px}
  #critics article{margin:18px 0 30px}
 }
+#recurrence h2{margin-top:20px}
+#recurrence details{margin:0}
+#recurrence .checkrow{display:grid;grid-template-columns:1fr 60px 60px;align-items:center;font-size:15px;min-height:42px}
+#recurrence summary{font-weight:500;list-style:none;padding:6px 0}
+#recurrence summary::-webkit-details-marker{display:none}
+#recurrence summary span{display:flex;align-items:baseline;gap:7px}
+#recurrence summary span:before{content:'›';font-size:19px}
+#recurrence details[open] span:before{transform:rotate(90deg)}
+#recurrence b{text-align:center}
+#recurrence details[open] summary{font-weight:700}
+#recurrence details p{font-size:15px;margin-top:8px}
+#recurrence a{color:inherit;text-underline-offset:3px;display:inline-block;padding:8px 0}
+#recurrence .proofs{display:flex;align-items:end;overflow-x:auto;gap:10px}
+#recurrence button{padding:0;text-align:center;flex:none;font-size:13px;cursor:zoom-in}
+#recurrence img{max-width:210px;height:148px;object-fit:contain;object-position:bottom;margin-bottom:6px}
+@media(max-width:480px){#recurrence .checkrow{font-size:14px;grid-template-columns:1fr 49px 49px}#recurrence img{max-width:180px}}
 </style></head>
 <body>
 <p class="hint" id="date"></p><h1 id="headline"></h1><p id="lead"></p>
+<section id="recurrence"></section>
 <section id="critics"></section>
 <h2 id="journey">Journey in pictures</h2>
 <p id="frictions"></p><p id="mac" class="hint"></p>
@@ -68,7 +85,7 @@ dialog button{z-index:1}dialog .detail{overflow:hidden}dialog button{position:st
 <h2>Usability testers</h2><p id="totals"></p><div id="notes"></div>
 <details><summary>How to read this report</summary>
 <p>Chaque version part d’une machine vide. Le programme utilise le lien public sans adresse externe ni mise à jour automatique. Il vérifie la version avant de connecter les deux abonnements. Le lien du téléphone ouvre l’application dans Chromium.</p>
-<p>Le téléphone envoie un calcul au hasard à Claude. Le bureau observe le même compte. Puis weevboss confie une étiquette à Codex. Le test vérifie la session, le fichier et la réponse mot à mot, puis les données de la fiche For you. Son résumé à l’écran est rédigé séparément et peut conserver certains détails.</p>
+<p>Le téléphone envoie un calcul au hasard à Claude. Le bureau observe le même compte. Un deuxième calcul mesure la première réponse de Codex. Puis weevboss confie une étiquette à Codex. Le test vérifie la session, le fichier et la réponse mot à mot, puis les données de la fiche For you. Son résumé à l’écran est rédigé séparément et peut conserver certains détails.</p>
 <p>Les captures montrent un écran au format iPhone et un ordinateur, sans appareil physique. Les testeurs Opus prennent ensuite la main dans trois navigateurs indépendants. Ils ne voient que les images. Leur avis est une piste à vérifier. Le profil débutant sur Mac ne prouve pas une exécution sur macOS.</p>
 <p id="auth"></p><p id="run" class="hint"></p></details>
 <dialog id="zoom"><button>Close</button><div class="detail"><img alt=""><span hidden></span></div></dialog>
@@ -82,7 +99,7 @@ const labels=['numéro de lot','numéro de commande','mention « defaced » (ét
 const missing=s=>['batch','order','condition'].flatMap((f,i)=>s.includes(f)?[labels[i]]:[]).join(', ')
 $('date').textContent=id.slice(6,8)+'/'+id.slice(4,6)+'/'+id.slice(0,4)+' · '+id.slice(9,11)+' h '+id.slice(11,13)+' UTC · '+Object.keys(data).map(k=>(k.startsWith('mac-')?'Mac ':'')+data[k].result.version).join(' / ')
 $('headline').textContent=ranked[0]?.cause==='result-buried'?'Le résultat passe après les questions.':count===all.length?'Codex a terminé. For you perd des détails.':all.every(x=>x.result.passed)?'Le résultat arrive dans For you.':'Le parcours reste incomplet.'
-$('lead').textContent=count===all.length?'Étape 4 · Le détail envoyé à For you perd des informations — '+[...new Set(all.map(x=>missing(x.result.reason)))].join(' / ')+'. Le résumé peut en reprendre une partie.':all.map(x=>x.result.version+' '+(x.result.passed?'✓':'✗ étape '+x.result.step+' · '+x.result.reason)).join(' · ')
+$('lead').textContent=count===all.length?'Étape 4 · Codex a fini, mais la fiche For you perd des détails — '+[...new Set(all.map(x=>missing(x.result.reason)))].join(' / ')+'. Le résumé peut en reprendre une partie.':all.map(x=>x.result.version+' '+(x.result.passed?'✓':'✗ étape '+x.result.step+' · '+x.result.reason)).join(' · ')
 $('mac').textContent=data['mac-next']||data['mac-release']?'':'Mac non testé. Le test avec de vrais comptes attend un accès GitHub protégé et les connexions sécurisées.'
 $('auth').textContent=all.some(x=>x.result.auth==='access')?'Au moins un essai a utilisé l’accès temporaire de l’abonnement Claude. La connexion longue durée reste à valider.':'Seuls les accès des abonnements sont utilisés.'
 $('run').textContent=all.map(({result:r})=>[r.version,r.revision,'· Run',r.runId||id].join(' ')).join(' / ')

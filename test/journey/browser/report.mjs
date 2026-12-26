@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { findings as namedChecks, frames, previousChecks } from './findings.mjs'
 import { collect, rank } from './rank.mjs'
 import { PNG } from 'pngjs'
 import pixelmatch from 'pixelmatch'
@@ -6,6 +7,8 @@ import { area, views, roles, names, read } from '../evidence.mjs'
 
 const channels = ['release','next','mac-release','mac-next']
 const images = views.flatMap(v => names.map(n => v+'-'+n))
+const proofImages = views.flatMap(v => [...new Set(Object.values(frames).flat())].map(n=>v+'-'+n))
+const allImages = [...new Set([...images,...proofImages])]
 const baseline = area+'/baseline'
 const exists = fs.existsSync
 
@@ -22,9 +25,10 @@ export function approve(id) {
   for (const c of active) {
     const dest = baseline+'/'+c
     fs.mkdirSync(dest, {recursive:true})
-    for (const i of images) {
+    for (const i of allImages) {
       const file = dir+'/'+c+'/'+i+'.png'
       if (exists(file)) fs.copyFileSync(file, dest+'/'+i+'.png')
+      else fs.rmSync(dest+'/'+i+'.png',{force:true})
     }
     fs.writeFileSync(dest+'/approved',id)
   }
@@ -60,7 +64,7 @@ export function render(id, publish = false) {
     const result = JSON.parse(read(src+'/run.json'))
     const checks = JSON.parse(read(src+'/checks.json','{}'))
     const shots = {}, testers = {}
-    for (const i of images) {
+    for (const i of allImages) {
       const file = i+'.png'
       if (!exists(src+'/'+file)) continue
       const path = channel+'-'+file
@@ -93,10 +97,12 @@ export function render(id, publish = false) {
     const fields = Object.fromEntries(views.map(v => [v,JSON.parse(read(src+'/'+v+'-fields.json','null'))]))
     const {routes,critics,findings} = collect(src,channel,staging)
     observations.push(...findings)
-    data[channel] = {result,checks,approved,shots,testers,fields,routes,critics}
+    const named=namedChecks(src)
+    const previous=previousChecks(area+'/runs',id,channel,named)
+    data[channel] = {result,checks,approved,shots,testers,fields,routes,critics,previous,findings:named}
   }
   const json = JSON.stringify({id,data,ranked:rank(observations)}).replaceAll('<','\\u003c')
-  const view = read(new URL('./critique-view.js',import.meta.url))
+  const view = ['critique-view.js','checks-view.js'].map(name=>read(new URL('./'+name,import.meta.url))).join('\n')
   const template = read(new URL('./report.html',import.meta.url)).replace('/*CRITICS*/',()=>view)
   if (!template || !Object.keys(data).length) throw Error('No results')
   fs.writeFileSync(staging+'/index.html',template.replace('/*RESULTS*/',()=>json))

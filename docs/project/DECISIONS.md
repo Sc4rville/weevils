@@ -6,6 +6,7 @@
 - A fresh machine uses current subscription access only, never refresh credentials. Use the app's HTTP delivery and For you feed to verify the result. A successful process or a saved login alone cannot pass.
 - Keep browser evidence private. Compare images to an explicitly approved reference. Opus testers only see screenshots and their observations stay separate from the checks.
 - Critics report irritants with crops and suggested changes. Rank by severity and estimated exposure, keep the full evidence and leave the verdict to the journey checks. Competitor references come from published App Store images.
+- The eight recurring checks keep evidence for each version and platform. Check revision ancestry before claiming a fix shipped. A changed verdict flags a range to investigate. Naming a regression requires both a verified fix and a verified breaking change.
 - A nightly run can send a single checkpoint summary. Keep secrets away from the public Mac smoke test and its artifacts.
 
 ## D-95 · 2026-12-26 · Voxel Vale joins the v1 list as one device-aware theme

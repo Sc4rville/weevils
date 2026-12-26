@@ -51,6 +51,10 @@ JS
     node phone.mjs >checkpoints 2>/dev/null || rc=1
     if grep -q '^4 Codex finished' checkpoints; then node testers.mjs >/dev/null 2>&1 || rc=1; fi
     if [[ -f evidence/checks.json ]]; then node critics.mjs >/dev/null 2>&1 || true; fi
+    if [[ -f evidence/checks.json ]]; then
+      node probes.mjs >/dev/null 2>&1 || true
+      node judge.mjs >/dev/null 2>&1 || true
+    fi
     node --input-type=module - "$rc" <<'JS'
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'

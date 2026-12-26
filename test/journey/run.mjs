@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, mkdirSync, writeFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { parseEnv } from 'node:util'
+import { findings } from './browser/findings.mjs'
 import { subscriptions } from './accounts.mjs'
 import { dispatch, collectMac } from './mac.mjs'
 import { area, save, complete, knownMark } from './evidence.mjs'
@@ -91,7 +92,7 @@ function test(channel) {
         ?.split('/').pop().split('^')[0] || version
     }
     reason = 'Playwright setup failed'
-    const files = ['package.json','package-lock.json','install.sh','enable.sh','live.mjs','eyes.mjs','opus.mjs','rubric.mjs','references.mjs','critics.mjs','testers.mjs','pack.mjs']
+    const files = ['package.json','package-lock.json','install.sh','enable.sh','live.mjs','eyes.mjs','opus.mjs','rubric.mjs','references.mjs','critics.mjs','testers.mjs','probes.mjs','judge.mjs','pack.mjs']
     const sources = Object.fromEntries(files.map(f => [f,file('browser/' + f)]))
     sources['phone.mjs'] = file('phone.mjs')
     const copy = 'const fs=require("node:fs");fs.mkdirSync("journey");for(const [f,s] of Object.entries(JSON.parse(fs.readFileSync(0))))fs.writeFileSync("journey/"+f,s)'
@@ -117,6 +118,10 @@ function test(channel) {
     // are worth reviewing if the browser got as far as the welcome screen.
     if (marks.includes('1 device signed in'))
       exec('cd journey && test -f evidence/checks.json && node critics.mjs 2>/dev/null', undefined, 900)
+    if (marks.includes('1 device signed in')) {
+      exec('cd journey && node probes.mjs 2>/dev/null', undefined, 540)
+      exec('cd journey && node judge.mjs 2>/dev/null', undefined, 450)
+    }
     if (passedAPI) reason = 'evidence unavailable'
     save(dir, requireOK(exec('cd journey && node pack.mjs', undefined, 120)))
     if (passedAPI) {
@@ -137,7 +142,12 @@ function test(channel) {
   }
   writeFileSync(dir+'/run.json',JSON.stringify({revision,version,step,passed,reason,auth,marks}))
   if (!passed) process.exitCode = 1
-  const summary = passed ? '✓ Claude replied, Codex result in For you' : '✗ step ' + step + ' · ' + reason
+  let summary = passed ? '✓ Claude replied, Codex result in For you' : '✗ step ' + step + ' · ' + reason
+  const checks=Object.values(findings(dir))
+  const red=checks.filter(c=>c.ok===false).length
+  const unknown=checks.filter(c=>c.ok===null).length
+  if (red) summary += ' · '+red+'/8 issues'
+  if (unknown) summary += ' · '+unknown+' unverified'
   console.log(channel, revision, summary)
   return summary
 }

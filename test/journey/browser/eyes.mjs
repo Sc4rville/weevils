@@ -11,7 +11,12 @@ import { references, referenceImage } from './references.mjs'
 
 disposable()
 const role = process.argv[2]
-const critic = Object.hasOwn(personas,role)
+const review = {
+  access:['access'], requests:['requests','expanded'],
+  feedreview:['feed','clutter','invoice','missing']
+}
+const focused = Object.hasOwn(review,role)
+const critic = focused || Object.hasOwn(personas,role)
 if (!critic && !['mac','mobile','fr'].includes(role)) process.exit(1)
 mkdirSync(out, { recursive: true })
 const browser = await chromium.launch()
@@ -33,7 +38,11 @@ async function gallery(id, part) {
     if (!existsSync(out+'/'+name+'.png')) return
     content.push(text(name),{type:'image',mimeType:'image/png',data:readFileSync(out+'/'+name+'.png').toString('base64')})
   }
-  if (part==='benchmarks' && role==='compare') {
+  if (focused) {
+    if (!['phone','desktop'].includes(part)) return answer(id,{isError:true,content:[]})
+    for (const key of review[role]) add(part+'-'+key)
+    if (!content.length) return answer(id,{isError:true,content:[]})
+  } else if (part==='benchmarks' && role==='compare') {
     for (const [name,ref] of Object.entries(references)) {
       try {
         const image = await referenceImage(name)
@@ -69,9 +78,10 @@ const transport = {
       message.result.tools = message.result.tools.filter(t => allowed.has(t.name))
       if (critic) message.result.tools.push({
         name:'gallery',description:'See the captured journey frames for one part. Each name precedes its screenshot.',
-        inputSchema:{type:'object',properties:{part:{type:'string',enum:['phone-start','phone-work','desktop-start','desktop-work',...(role==='compare'?['benchmarks']:[])]}},required:['part']}
+        inputSchema:{type:'object',properties:{part:{type:'string',enum:focused?['phone','desktop']:['phone-start','phone-work','desktop-start','desktop-work',...(role==='compare'?['benchmarks']:[])]}},required:['part']}
       })
-      message.result.tools.push(
+      if (focused) message.result.tools=message.result.tools.filter(t=>t.name==='gallery')
+      else message.result.tools.push(
         { name: 'look', description: 'See the current screen in pixels.', inputSchema: { type: 'object', properties: {} } },
         ...(critic ? [] : [{ name: 'friction', description: 'Record a difficulty on the current screen, with a screenshot.', inputSchema:
           { type: 'object', properties: { note: { type: 'string', maxLength: 280 } }, required: ['note'] } }]) )
@@ -91,6 +101,7 @@ try {
         await gallery(m.id,args?.part)
         continue
       }
+      if (focused) { answer(m.id,{isError:true,content:[]}); continue }
       if (name === 'look' || (!critic && name === 'friction')) {
         await view(m.id, name === 'friction' ? args?.note : undefined)
         continue

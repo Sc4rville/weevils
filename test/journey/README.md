@@ -11,6 +11,23 @@ From a trusted Linux checkout with Node 22, git, Docker and subscription access,
 
 Three subscription Opus testers then explore the completed task as a desktop newcomer, phone-only user and nontechnical French speaker. The desktop persona can run on Linux. It never counts as a Mac installation. Each tester gets a separate profile with only a Playwright MCP vision connection. It can look, click, move, scroll and flag friction. The report links to the frame the tester saw before reporting a problem. The verdict is self-reported, separate from the deterministic checks.
 
+## Eight permanent checks
+
+The private report starts with these comparisons. A cross means the problem was reproduced. A dash means evidence is missing. These checks are independent of the four journey steps. The nightly summary counts failures and inconclusive checks separately.
+
+| Name | Evidence and criterion |
+| --- | --- |
+| Access code | Show the bare address to a new browser without the installer link. An independent Opus reader must understand what the code is and where to find it. |
+| First reply | Time the send click to the correct visible answer on the phone. Check the engine and answer in the app snapshot. One turn per engine in the same thread, Claude first. Target 2–5 seconds, faster is fine. Switch back to Claude for dispatch. |
+| Automations load | Time opening the first automation through data arrival and two animation frames on each viewport. The 2-second budget is a test convention. Record separately whether the menu still covers it. |
+| Sleep wording | Search the default automation and a prepared, unaccepted proposal in the classic drawer for “Sleep mode”. Never run that proposal. |
+| Exact Claude models | Open the active Claude picker. Require numeric versions on all labels including Opus and Sonnet, without assuming which releases exist. |
+| Public GitHub projects | Have the installed app clone two existing public sibling repositories, chalk and chalk-template. Check origin, remote HEAD, clean state, family grouping and visibility under Add a project. No code from either is run. Private account discovery and multi-machine sync remain outside this check. |
+| Requests clarity | A new Opus reader reviews purpose and next action on the list and an expanded row when available. |
+| For you integrity | After the successful file copy ask a real Codex worker for an invoice that is absent. Confirm the refusal from that exact session and check its feed classification after 30 seconds. Separately have Opus review clutter and misleading results. |
+
+The focused readers have only the screenshot gallery. They never see the source history. The initial comparison includes reviewed commit links for the exact tested revisions. Later failures link to the most recent passing revision on that channel and platform in retained history. A change of verdict calls for investigation. Only attribute a regression after reproducing the last good and first bad states and confirming the relevant code change.
+
 ## Report-only critics
 
 Five more Opus profiles review the phone and desktop galleries, then inspect the live app through the same pixel-only connection. A busy CEO questions relevance, the click counter audits paths, a designer locates visual defects, a comparator reviews other apps and a skimming newcomer flags comprehension problems. They cannot change the journey verdict. Missing or partial reviews are visible separately. The harness has no code editing tool or product repair step.

@@ -4,6 +4,8 @@
 
 ## 2026-12
 
+- 2026-12-26 · Eight permanent checks now compare both published channels, retain phone and desktop evidence and separate a release gap from a proven regression. D-96, T-3.
+
 - 2026-12-26 · Five report-only Opus critics now rank journey friction with screenshot crops, phone tap counts and side-by-side app references. D-96, T-3.
 
 - 2026-12-26 · The first journey now captures phone and desktop screens and Opus observations. Testers hit a broken task link on both channels. D-96, T-3.

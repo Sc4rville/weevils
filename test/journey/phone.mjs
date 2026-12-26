@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { randomInt, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-import { screens, disposable } from './live.mjs'
+import { screens, disposable, out } from './live.mjs'
 const home = homedir()
 let ui
 let worker
@@ -74,6 +74,37 @@ async function connect(tool, modern) {
   else await ui.shot(tool)
 }
 
+const timings = {}
+async function firstReply(engine) {
+  // The two challenge ranges cannot collide in the same conversation.
+  const number = engine==='claude' ? randomInt(100000,490000) : randomInt(500000,900000)
+  const expected = String(number + 17)
+  if (engine === 'claude') mark(3, 'sending to weevboss')
+  await ui.send('What is ' + number + ' plus 17? Answer directly with the digits only, without using any tools.', engine === 'claude' ? 'question' : 'codexquestion', expected)
+  if (engine === 'claude') mark(3, 'waiting for Claude reply')
+  const answer = async () => {
+    const { main, mainQuestion } = await snapshot()
+    const user = main.findIndex(m => m.role === 'user' && m.text.includes(String(number)))
+    if (mainQuestion) { state = 'weevboss needs input'; throw Error() }
+    if (user < 0) return false
+    return main.slice(user + 1).some(m => m.role === 'assistant' && m.engine === engine &&
+      m.text.replace(/[, ]/g, '').match(/\d+/g)?.join(' ') === expected)
+  }
+  try { await until(150,answer) }
+  catch {
+    if (state.endsWith(' after 150s')) {
+      timings[engine]='timeout'
+      fs.writeFileSync(out+'/timings.json', JSON.stringify(timings))
+      await ui.shot(engine+'timeout')
+    }
+    throw Error()
+  }
+  if (engine === 'claude') mark(3, 'Claude answered correctly')
+  timings[engine] = await ui.latency().catch(() => null)
+  fs.writeFileSync(out+'/timings.json', JSON.stringify(timings))
+  await ui.shot(engine === 'claude' ? 'reply' : 'codexreply', page =>
+    page.locator('.agent-said').filter({hasText:new RegExp(expected.slice(0,3)+'[, ]?'+expected.slice(3))}).first().waitFor())
+}
 async function journey() {
   disposable()
   // Sign in with the link the installer printed. No local authentication shortcut.
@@ -94,21 +125,17 @@ async function journey() {
   await ui.enter()
   if ((await snapshot()).bossEngine !== 'claude') await api('/boss/engine', { engine: 'claude' })
 
-  const number = randomInt(100000, 900000)
-  const expected = String(number + 17)
-  mark(3, 'sending to weevboss')
-  await ui.send('What is ' + number + ' plus 17? Answer directly with the digits only, without using any tools.', 'question')
-  mark(3, 'waiting for Claude reply')
-  await until(150, async () => {
-    const { main, mainQuestion } = await snapshot()
-    const user = main.findIndex(m => m.role === 'user' && m.text.includes(String(number)))
-    if (mainQuestion) { state = 'weevboss needs input'; throw Error() }
-    if (user < 0) return false
-    return main.slice(user + 1).some(m => m.role === 'assistant' && m.engine === 'claude' &&
-      m.text.replace(/[, ]/g, '').match(/\d+/g)?.join(' ') === expected)
-  })
-  mark(3, 'Claude answered correctly')
-  await ui.shot('reply', page => page.getByText(expected, {exact: false}).first().waitFor())
+  await firstReply('claude')
+  // Do not turn a failed comparison into a false step 4 failure.
+  const prior = state
+  try {
+    await api('/boss/engine', {engine:'codex'})
+    if ((await snapshot()).bossEngine === 'codex') await firstReply('codex')
+  } catch { /* Missing evidence leaves the comparison unverified. */ }
+  finally {
+    state = prior
+    await api('/boss/engine', {engine:'claude'})
+  }
 
   // Only the worker gets the input, by reading a local file in an otherwise empty project.
   // Neither the request nor any automatic acknowledgement contains the expected result.

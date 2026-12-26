@@ -12,7 +12,7 @@ export function disposable() {
     process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' && process.env.GITHUB_REF === 'refs/heads/next'
   if (!linux && !mac) throw Error()
 }
-export async function openApp(browser, mobile) {
+export async function openApp(browser, mobile, bare = false) {
   disposable()
   const context = await browser.newContext({
     ...(mobile ? { ...devices['iPhone 13'], viewport: { width: 390, height: 844 } } : { viewport: { width: 1440, height: 900 } }),
@@ -25,6 +25,10 @@ export async function openApp(browser, mobile) {
   })
   const page = await context.newPage()
   page.setDefaultTimeout(7500)
+  if (bare) {
+    await page.goto(origin + '/')
+    return page
+  }
   const login = fs.readFileSync(homedir() + '/.journey-install', 'utf8').match(/#k=[\w-]+/)[0]
   await page.goto(origin + '/' + login)
   await page.waitForFunction(() => !location.hash.includes('k=') && document.querySelector('.connections, .nx-panes, form.composer'), null, { timeout: 30000 })
@@ -62,6 +66,15 @@ export async function screens() {
     }
   }
   try {
+    for (const view of ['phone','desktop']) {
+      let bare
+      try {
+        bare = await openApp(browser,view==='phone',true)
+        await bare.getByPlaceholder('Access code').waitFor()
+        await capture(bare,out+'/'+view+'-access.png')
+      } catch { /* No capture means no verdict. */ }
+      finally { await bare?.context().close() }
+    }
     for (const view of ['phone', 'desktop']) pages[view] = await openApp(browser, view === 'phone')
   } catch (e) { await browser.close(); throw e }
   const main = pages.phone
@@ -92,15 +105,39 @@ export async function screens() {
         await page.locator('form.composer').first().waitFor()
       })
     },
-    async send(text, key) {
+    async send(text, key, answer) {
       const field = main.locator('form.composer textarea:visible').first()
       await field.click()
       await field.fill(text)
       await shot(key)
+      // Start on the actual tap. Sample at layout time, independently of
+      // screenshots, network polling or the delay before the POST resolves.
+      if (answer) await main.evaluate(expected => {
+        document.addEventListener('click', () => {
+          const start = performance.now()
+          window.replyMs = null
+          function check() {
+            for (const message of document.querySelectorAll('.agent-said')) {
+              const box = message.getBoundingClientRect()
+              if (box.width && box.bottom > 0 && box.top < innerHeight &&
+                message.innerText.replace(/[,\s]/g,'').includes(expected)) {
+                window.replyMs = Math.round(performance.now()-start)
+                return
+              }
+            }
+            if (performance.now()-start < 155000) requestAnimationFrame(check)
+          }
+          requestAnimationFrame(check)
+        }, {capture:true,once:true})
+      },answer)
       const posted = main.waitForResponse(r => r.url() === origin + '/api/main' && r.request().method() === 'POST', { timeout: 30000 })
       await main.locator('form.composer button.send[type=submit]:visible').first().click()
       if (!(await posted).ok()) throw Error()
       if (key === 'question') record('send',['Composer','Send'])
+    },
+    async latency() {
+      await main.waitForFunction(() => window.replyMs > 0, null, {timeout:5000})
+      return main.evaluate(() => window.replyMs)
     },
     async finish(worker) {
       await shot('feed', async page => {

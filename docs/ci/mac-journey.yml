@@ -1,21 +1,31 @@
-# Inactive template. Use a protected environment restricted to reviewed next
-# commits. The runner is destroyed by GitHub. No captures, artifacts or caches.
-name: Subscription journey
-on: workflow_dispatch
-permissions:
-  contents: read
-jobs:
+# Job for mac-install.yml, kept outside the smoke test's recording and artifact capture.
   journey:
-    if: github.ref == 'refs/heads/next'
+    if: github.event_name == 'workflow_dispatch' && inputs.journey && github.ref == 'refs/heads/next'
     environment: journey
+    permissions:
+      contents: read
     runs-on: macos-latest
-    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [release, next]
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: bash test/journey/mac.sh install
+      - run: brew install age && bash test/journey/mac.sh install "${{ matrix.version }}"
       - run: bash test/journey/mac.sh seed
         env:
-          JOURNEY_ACCESS: ${{ secrets.JOURNEY_ACCESS }}
-      - run: bash test/journey/mac.sh phone
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          JOURNEY_CODEX_AUTH: ${{ secrets.JOURNEY_CODEX_AUTH }}
+      - run: bash test/journey/mac.sh browser
+        env:
+          JOURNEY_RECIPIENT: ${{ vars.JOURNEY_RECIPIENT }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-${{ matrix.version }}
+          path: ${{ runner.temp }}/screens.age
+          retention-days: 1
+          if-no-files-found: error

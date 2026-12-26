@@ -1,0 +1,11 @@
+{
+  "name": "weevils-journey-browser",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@playwright/mcp": "0.0.88",
+    "playwright": "1.66.1",
+    "pixelmatch": "8.0.0",
+    "pngjs": "7.0.0"
+  }
+}

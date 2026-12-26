@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First journey in pictures</title>
+<link rel="stylesheet" href="weevils.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:32px 5vw 64px;max-width:1120px;background:var(--bg,#faf9f7);color:var(--ink,#211f2a);font:16px/1.48 var(--font,system-ui)}
+h1,h2,p{margin:0 0 .65em}h1{font-size:clamp(29px,5vw,49px);line-height:1.04;letter-spacing:-.04em;max-width:22ch}h2{font-size:23px;letter-spacing:-.025em;margin-top:1.4em}
+p{max-width:70ch}small,.hint{font-size:14px;color:color-mix(in srgb,currentColor 78%,transparent)}
+button,select{font:inherit;color:inherit;min-height:44px;background:transparent;border:0;padding:7px 10px;cursor:pointer;text-align:left;border-radius:9px}
+option{background:var(--bg,#faf9f7)}
+button[aria-pressed=true],button:hover,select{background:color-mix(in srgb,currentColor 9%,transparent)}
+button[aria-pressed=true]{font-weight:650}button:focus-visible,select:focus-visible{outline:2px solid currentColor}
+nav{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0}
+#matrix>*{display:grid;grid-template-columns:1fr 60px 60px;width:100%;align-items:center;font-size:15px}
+#matrix b{text-align:center}#matrix div{padding:0 10px;color:inherit;font-weight:600}
+.pass{color:light-dark(#087154,#69e6b2)}.fail{color:light-dark(#b12141,#ff8da5)}
+#grid{display:grid;grid-template-columns:minmax(320px, .86fr) minmax(0,1.14fr);gap:4%}
+figure{margin:0;text-align:center}figure button{display:inline-block;padding:0;cursor:zoom-in}
+img{display:block;max-width:100%;height:auto;margin:auto;max-height:68vh}
+#viewer{min-width:0}#viewer>nav{justify-content:center}#caption{text-align:center;margin:8px 0}
+#notes button{display:block;margin-bottom:8px;width:100%;max-width:72ch;padding-left:0}#notes strong{display:block;font-size:14px}
+details{margin-top:16px}summary{cursor:pointer;min-height:44px;font-weight:650;padding:10px 0}
+dialog{background:var(--bg,#faf9f7);color:inherit;border:none;max-width:100vw;max-height:100dvh;padding:8px;overflow:auto}
+dialog img{max-height:none;max-width:none}dialog button{position:sticky;top:0;left:0;background:var(--bg,#faf9f7);font-weight:bold}dialog::backdrop{background:#12111ac4}
+@media(max-width:760px){#grid{display:block}body{padding-top:22px}#viewer{scroll-margin:10px}#matrix>*{font-size:14px}img{max-height:65vh}nav{font-size:15px}}
+</style></head>
+<body>
+<p class="hint" id="date"></p><h1 id="headline"></h1><p id="lead"></p>
+<p id="frictions"></p><p id="mac" class="hint"></p>
+<h2>Le parcours en images</h2>
+<p class="hint">Choisis une étape pour voir l’écran. ✓ vérifié · ✗ échec · — sans preuve.</p>
+<nav id="platform"></nav>
+<div id="grid"><section><div id="matrix"></div><p id="status" class="hint"></p></section>
+<section id="viewer"><nav id="view"></nav><nav id="version"></nav>
+<figure><button id="enlarge" aria-label="Agrandir la capture"><img id="shot" alt=""></button>
+<figcaption id="caption"></figcaption></figure><p id="comparison" class="hint"></p></section></div>
+<h2>Ce qui a gêné les testeurs</h2><p id="totals"></p><div id="notes"></div>
+<details><summary>Comment lire le test</summary>
+<p>Chaque version part d’une machine vide. Le programme utilise le lien public sans adresse externe ni mise à jour automatique. Il vérifie la version avant de connecter les deux abonnements. Le lien du téléphone ouvre l’application dans Chromium.</p>
+<p>Le téléphone envoie un calcul au hasard à Claude. Le bureau observe le même compte. Puis weevboss confie une étiquette à Codex. Le test vérifie la session, le fichier et la réponse mot à mot, puis les données de la fiche For you. Son résumé à l’écran est rédigé séparément et peut conserver certains détails.</p>
+<p>Les captures montrent un écran au format iPhone et un ordinateur, sans appareil physique. Les testeurs Opus prennent ensuite la main dans trois navigateurs indépendants. Ils ne voient que les images. Leur avis est une piste à vérifier. Le profil débutant sur Mac ne prouve pas une exécution sur macOS.</p>
+<p id="auth"></p><p id="run" class="hint"></p></details>
+<dialog id="zoom"><button>Fermer</button><img alt=""></dialog>
+<script>
+const {id,data}=/*RESULTS*/
+const $=s=>document.getElementById(s)
+const all=Object.values(data), lost=x=>x.result.reason.startsWith('For you detail lost')
+const count=all.filter(lost).length
+const linux=['release','next'].filter(k=>data[k])
+const labels=['numéro de lot','numéro de commande','mention « defaced » (étiquette abîmée)']
+const missing=s=>['batch','order','condition'].flatMap((f,i)=>s.includes(f)?[labels[i]]:[]).join(', ')
+$('date').textContent=id.slice(6,8)+'/'+id.slice(4,6)+'/'+id.slice(0,4)+' · '+id.slice(9,11)+' h '+id.slice(11,13)+' UTC · '+Object.keys(data).map(k=>(k.startsWith('mac-')?'Mac ':'')+data[k].result.version).join(' / ')
+$('headline').textContent=count===all.length?'Codex a terminé. For you perd des détails.':all.every(x=>x.result.passed)?'Le résultat arrive dans For you.':'Le parcours reste incomplet.'
+$('lead').textContent=count===all.length?'Claude a répondu juste et Codex a copié le fichier à l’identique. À l’étape 4, les données de la fiche ont perdu des éléments sur '+(count===2?'les deux versions':count+' essai(s)')+' — '+[...new Set(all.map(x=>missing(x.result.reason)))].join(' / ')+'.':all.map(x=>x.result.version+' '+(x.result.passed?'✓':'✗ étape '+x.result.step+' · '+x.result.reason)).join(' · ')
+$('mac').textContent=data['mac-next']||data['mac-release']?'':'Mac non testé. Le test avec de vrais comptes attend un accès GitHub protégé et les connexions sécurisées.'
+$('auth').textContent=all.some(x=>x.result.auth==='access')?'Au moins un essai a utilisé l’accès temporaire de l’abonnement Claude. La connexion longue durée reste à valider.':'Seuls les accès des abonnements sont utilisés.'
+$('run').textContent='Essai '+id+' · '+all.map(x=>[x.result.version,x.result.revision].join(' ')).join(' / ')
+const steps=[
+ ['welcome','1 · Installation et accueil','1 device signed in'],['claude','2 · Claude Code','2 claude connected'],['codex','2 · Codex','2 codex connected'],
+ ['thread','3 · Discussion'],['question','Premier message','3 waiting for Claude reply'],['reply','Réponse correcte','3 Claude answered correctly'],
+ ['task','4 · Consigne à weevboss','4 waiting for Codex session'],['dispatched','Nouvelle session','4 waiting for Codex result'],
+ ['session','Fichier et réponse Codex','4 Codex finished, waiting for For you'],['feed','Fiche visible dans For you'],['detail','Contenu complet','4 Codex result in For you'],
+ ['sidebar','Menu latéral'],['settings','Réglages'],['failure','Dernier écran']]
+let os='',size='phone',step='feed',channel=linux.at(-1),mode=''
+if(!data[channel]?.shots['phone-feed'])step=data[channel]?.shots['phone-failure']?'failure':'welcome'
+function button(parent,label,fn,active){
+ const b=document.createElement('button');b.textContent=label;b.onclick=fn
+ if(active!==undefined)b.setAttribute('aria-pressed',String(active))
+ $(parent).append(b);return b
+}
+function show(path,title,info=''){
+ $('shot').hidden=!path
+ $('enlarge').hidden=!path
+ if(path){$('shot').src=path;$('shot').alt=title}
+ $('caption').textContent=title;$('comparison').textContent=info
+}
+function jump(){if(matchMedia('(max-width:760px)').matches)$('viewer').scrollIntoView()}
+function open(path){const d=$('zoom');d.querySelector('img').src=path;d.showModal();d.scrollTo(0,0)}
+$('zoom').onclick=()=>$('zoom').close()
+$('enlarge').onclick=()=>open($('shot').src)
+function draw(){
+ const keys=[os+'release',os+'next']
+ if(!data[channel] && keys.some(k=>data[k]))channel=keys.find(k=>data[k])
+ const current=data[channel]
+ const name=size+'-'+(step==='detail'?'feed':step)
+ for(const k of ['platform','view','version','matrix','notes'])$(k).replaceChildren()
+ for(const [key,text] of [['','Linux'],['mac-','macOS']])button('platform',text,()=>{os=key;channel=os+'next';mode='';draw()},os===key)
+ for(const [key,text] of [['phone','iPhone'],['desktop','Ordinateur']])button('view',text,()=>{size=key;draw()},size===key)
+ const head=document.createElement('div')
+ for(const k of ['',...keys]){const e=document.createElement('b');e.textContent=k?(data[k]?.result.version||data[k.replace('mac-','')]?.result.version||k.replace('mac-','')):'';head.append(e)}
+ $('matrix').append(head)
+ for(const [key,title,mark] of steps){
+   const image=size+'-'+(key==='detail'?'feed':key)
+   if(key==='failure'&&!keys.some(k=>data[k]?.shots[image]))continue
+   const row=button('matrix',title,()=>{step=key;mode='';draw();jump()},key===step)
+   for(const k of keys){
+    const x=data[k],b=document.createElement('b'),shot=x?.shots[image]
+    const failed=x&&(key==='failure'||x.checks[image]&&x.checks[image]!=='ok'||x.checks['tap-'+key]||key==='detail'&&lost(x)||
+      mark&&!x.result.marks.includes(mark)&&x.result.step===Number(mark[0])&&x.result.marks.at(-1)?.startsWith('FAIL')&&
+      (key==='welcome'||key==='claude'&&x.result.reason.includes('claude')||key==='codex'&&x.result.reason.includes('codex')||key==='reply'&&x.result.reason.includes('Claude reply')||key==='session'&&x.result.reason.includes('Codex result')))
+    const pass=shot?.ok&&(!mark||x.result.marks.includes(mark))
+    b.textContent=failed?'✗':pass?'✓':'—';b.className=failed?'fail':pass?'pass':''
+    row.append(b)
+   }
+ }
+ $('status').textContent=keys.filter(k=>data[k]&&!data[k].result.passed).map(k=>{
+   const x=data[k];return x.result.version+' · '+(lost(x)?'Données manquantes après 90 s — '+missing(x.result.reason):x.result.reason)
+ }).join(' · ')
+ const shot=current?.shots[name]
+ for(const k of keys)if(data[k])button('version',data[k].result.version,()=>{channel=k;mode='';draw()},channel===k&&!mode)
+ if(!shot?.diff || mode==='ref-'&&!current?.approved)mode=''
+ if(shot?.diff){
+   if(current.approved)button('version','Référence',()=>{mode='ref-';draw()},mode==='ref-')
+   button('version','Écarts',()=>{mode='diff-';draw()},mode==='diff-')
+ }
+ const note=current?.approved?'Référence validée le '+current.approved.slice(6,8)+'/'+current.approved.slice(4,6)+'.':'Aucune référence validée. Les écarts comparent next à la version publiée.'
+ const fields=current?.fields[size]
+ const extra=fields&&name.endsWith('feed')?' La fiche affiche '+fields.filter(Boolean).length+' des trois éléments.':''
+ show(shot?mode+shot.path:'',shot?steps.find(s=>s[0]===step)[1]+extra:'Aucune capture pour cette étape.',shot?(mode==='diff-'?shot.diff.percent+' % de pixels différents en rose. Les textes et les heures changent aussi. ':'')+note:'')
+ const people={mac:'Début sur Mac',mobile:'Téléphone seul',fr:'Francophone débutant'}
+ const testers=keys.filter(k=>data[k]).flatMap(k=>Object.entries(data[k].testers).map(([role,t])=>({...t,role,k})))
+ const notes=testers.flatMap(t=>t.notes.map(n=>({...n,...t})))
+ const broken=testers.filter(t=>t.notes.some(n=>/No longer here/i.test(n.note))).length
+ if(!os)$('frictions').textContent=broken?broken+' essais sur '+testers.length+' ont signalé « No longer here » en ouvrant le lien de la tâche.'+
+   (notes.some(n=>n.note.includes('1 done'))?' Le menu disait aussi « 1 done » alors que la conversation annonçait encore un travail en cours.':''):''
+
+ $('totals').textContent=testers.length?testers.filter(t=>t.status==='found').length+' sur '+testers.length+' déclarent avoir fini. '+notes.length+' observations. Touche une remarque pour voir l’écran du testeur.':'Aucun testeur sur cette plateforme.'
+ notes.sort((a,b)=>Number(/No longer here/i.test(b.note))-Number(/No longer here/i.test(a.note)))
+ for(const {k,role,note,seen} of notes){
+   const b=button('notes',note,()=>open(seen))
+   const who=document.createElement('strong');who.textContent=people[role]+' · '+data[k].result.version;b.prepend(who)
+ }
+}
+draw()
+</script></body></html>

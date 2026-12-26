@@ -5,7 +5,10 @@ import { homedir } from 'node:os'
 import { randomInt, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 
+import { screens, disposable } from './live.mjs'
 const home = homedir()
+let ui
+let worker
 const origin = 'http://127.0.0.1:4179'
 const device = { os: 'ios', mobile: true, standalone: true }
 let cookie = ''
@@ -49,44 +52,52 @@ async function until(seconds, test) {
 }
 async function connect(tool, modern) {
   mark(2, 'connecting ' + tool)
+  let tapped = false
+  try { await ui.connect(tool); tapped = true } catch { ui.note('tap-' + tool, 'failed') }
   if (modern) {
-    await api('/connections', { id: tool, action: 'connect' })
+    if (!tapped) await api('/connections', { id: tool, action: 'connect' })
     await until(120, async () => {
       const row = (await api('/connections')).find(r => r.id === tool)
+      if (row.reason === 'busy') return false
       if (row.status === 'broken' || ['device','oauth'].includes(row.step?.kind)) {
         state += row.reason === 'install' ? ' install failed' : ' sign-in required'
         throw Error()
       }
       return row.status === 'connected'
     })
-  } else {
+  } else if (!tapped) {
     await api('/setup/do', { action: tool, device })
   }
   await until(120, async () => (await snapshot()).setup?.[tool])
   mark(2, tool + ' connected')
+  if (modern) await ui.connected(tool)
+  else await ui.shot(tool)
 }
 
 async function journey() {
-  const disposable = home === '/home/ubuntu' && fs.existsSync('/.dockerenv')
-  const mac = process.platform === 'darwin' && process.env.RUNNER_ENVIRONMENT === 'github-hosted' &&
-    process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' && process.env.GITHUB_REF === 'refs/heads/next'
-  if (!disposable && !mac) throw Error()
+  disposable()
   // Sign in with the link the installer printed. No local authentication shortcut.
   const link = fs.readFileSync(home + '/.journey-install', 'utf8').match(/#k=([\w-]+)/)
   await api('/login', { secret: link[1] })
   if (!cookie || !(await api('/me')).device) throw Error()
   mark(1, 'device signed in')
   const modern = (await snapshot()).setup?.connections === true
-  if (!modern) await api('/setup/welcome', { device })
+  ui = await screens()
+  // The initiating device owns its sign-in attempt. A separate observer sees "busy".
+  cookie = await ui.cookie()
+  if (!cookie || !(await api('/me')).device) throw Error()
+  await ui.shot('welcome', async page => {
+    await page.getByText('Connect Claude', { exact: true }).first().waitFor()
+  })
   // Earlier onboarding makes the last connection preferred. Connections keeps the first.
   for (const tool of modern ? ['claude', 'codex'] : ['codex', 'claude']) await connect(tool, modern)
-  if (modern) await api('/setup/welcome', { device, fromConnections: true })
+  await ui.enter()
   if ((await snapshot()).bossEngine !== 'claude') await api('/boss/engine', { engine: 'claude' })
 
   const number = randomInt(100000, 900000)
   const expected = String(number + 17)
   mark(3, 'sending to weevboss')
-  await api('/main', { text: 'What is ' + number + ' plus 17? Answer directly with the digits only, without using any tools.' })
+  await ui.send('What is ' + number + ' plus 17? Answer directly with the digits only, without using any tools.', 'question')
   mark(3, 'waiting for Claude reply')
   await until(150, async () => {
     const { main, mainQuestion } = await snapshot()
@@ -97,6 +108,7 @@ async function journey() {
       m.text.replace(/[, ]/g, '').match(/\d+/g)?.join(' ') === expected)
   })
   mark(3, 'Claude answered correctly')
+  await ui.shot('reply', page => page.getByText(expected, {exact: false}).first().waitFor())
 
   // Only the worker gets the input, by reading a local file in an otherwise empty project.
   // Neither the request nor any automatic acknowledgement contains the expected result.
@@ -110,15 +122,16 @@ async function journey() {
   const old = new Set((await snapshot()).sessions.map(s => s.id))
   const previous = new Set((await feed()).map(i => i.id))
   mark(4, 'requesting dispatch')
-  await api('/main', { text: 'Start a new Codex session with weevils new in the existing local project ~/projects/orchard. Delegate this task to Codex without reading or solving it yourself. Read label.txt, copy its contents exactly to result.txt in that folder, then include the entire line verbatim as plain text in your final answer so I see it in For you. No GitHub, no commits, no external services.' })
+  await ui.send('Start a new Codex session with weevils new in the existing local project ~/projects/orchard. Delegate this task to Codex without reading or solving it yourself. Read label.txt, copy its contents exactly to result.txt in that folder, then include the entire line verbatim as plain text in your final answer so I see it in For you. No GitHub, no commits, no external services.', 'task')
   mark(4, 'waiting for Codex session')
-  const worker = await until(180, async () => {
+  worker = await until(180, async () => {
     const { sessions } = await snapshot()
     for (const s of sessions.filter(s => !old.has(s.id) && s.tool === 'codex')) {
       const { messages } = await api('/sessions/' + encodeURIComponent(s.id))
       if (messages.some(m => ['orchestrator', 'user'].includes(m.role) && m.text.includes('label.txt'))) return s.id
     }
   })
+  await ui.shot('dispatched')
   mark(4, 'waiting for Codex result')
   await until(180, async () => {
     const { messages } = await api('/sessions/' + encodeURIComponent(worker))
@@ -142,4 +155,13 @@ async function journey() {
   })
   mark(4, 'Codex result in For you')
 }
-journey().catch(() => { console.log('FAIL ' + step + ' ' + state); process.exitCode = 1 })
+try { await journey() } catch {
+  console.log('FAIL ' + step + ' ' + state)
+  process.exitCode = 1
+} finally {
+  if (ui) {
+    if (worker) await ui.finish(worker)
+    else await ui.shot('failure')
+    await ui.close()
+  }
+}

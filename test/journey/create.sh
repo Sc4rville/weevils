@@ -6,5 +6,5 @@ runtime=(docker)
 if ! docker info >/dev/null 2>&1; then
   runtime=(sudo -n docker)
 fi
-"${runtime[@]}" run --rm -d --init --name "$1" --cpus=2 --memory=4g --pids-limit=1024 \
-  --log-driver none ubuntu:24.04 sleep 1800
+"${runtime[@]}" run --rm -d --init --name "$1" --cpus=4 --memory=6g --pids-limit=1024 \
+  --log-driver none ubuntu:24.04 sleep 3000

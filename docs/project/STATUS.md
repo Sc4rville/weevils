@@ -1,6 +1,6 @@
 # Status
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
-_Updated 2026-12-26 by Codex · Browser journey (D-96)_
+_Updated 2026-12-26 by Codex · Journey critics (D-96)_
 **Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 ## Now
 - The new interface serves the compact sidebar. The running server includes queue attribution and adaptive reasoning. The timer still needs the signed updater fix. Check the two apps and the server independently before reporting installation.
@@ -35,7 +35,7 @@ _Updated 2026-12-26 by Codex · Browser journey (D-96)_
 
 ## Next
 
-- The Linux journey found lost details in For you and broken task links on both channels. Private visual review and the protected Mac run remain open (T-3).
+- The Linux journey found lost details in For you and broken task links on both channels. The report ranks criticism separately from failures. Visual approval and the protected Mac run remain open (T-3).
 - Decide which repos adopt this protocol after the pilot (T-6).
 - What making one thread across engines the default needs (docs/spec/06-dispatch.md).
 

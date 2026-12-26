@@ -11,11 +11,19 @@ From a trusted Linux checkout with Node 22, git, Docker and subscription access,
 
 Three subscription Opus testers then explore the completed task as a desktop newcomer, phone-only user and nontechnical French speaker. The desktop persona can run on Linux. It never counts as a Mac installation. Each tester gets a separate profile with only a Playwright MCP vision connection. It can look, click, move, scroll and flag friction. The report links to the frame the tester saw before reporting a problem. The verdict is self-reported, separate from the deterministic checks.
 
+## Report-only critics
+
+Five more Opus profiles review the phone and desktop galleries, then inspect the live app through the same pixel-only connection. A busy CEO questions relevance, the click counter audits paths, a designer locates visual defects, a comparator reviews other apps and a skimming newcomer flags comprehension problems. They cannot change the journey verdict. Missing or partial reviews are visible separately. The harness has no code editing tool or product repair step.
+
+The phone records the actual taps to compose and submit a request, reveal a result card, open a completed session through the menu, switch the theme and connect each signed-in AI. These counts exclude typing, scrolling, the install link and external sign-in. A deep link used to inspect the worker cannot count as a navigation path. The comparator sees four selected iPhone images from the publishers’ US App Store listings alongside the corresponding weevils frames. Each image links back to its source. These are visual references, not competitor logins or speed measurements.
+
+The private report shows ten issues first. Each observation cites a rectangle on an original frame. Tap the crop to inspect its location. Shared causes are grouped across reviews, while layout defects on different screens remain separate. The score multiplies the most severe report (would-quit 3, annoying 2, cosmetic 1) by estimated exposure (each request or result 3, navigation 2, setup or preferences 1). The exposure table in browser/rubric.mjs is a judgement, not user telemetry. Ties use severity, then the number of independent personas. Only validated structured observations and screenshots reach the report.
+
 ## Accounts and isolation
 
 Use `claude setup-token` and the secure field from `weevils setup key CLAUDE_CODE_OAUTH_TOKEN` for unattended Claude access. Never put the value in a command, transcript or repo. When absent, Linux can use the current Claude subscription access without refresh. Codex requires a current ChatGPT sign-in in its standard auth file. Expiring access fails closed. No payment key, refresh credential, account configuration, browser profile or conversation history crosses over. This test consumes subscription usage.
 
-For a paired Docker host, set JOURNEY_MACHINE and JOURNEY_SSH in the environment or as two lines in `~/.config/weevils-journey/runner`. Both must refer to the same host. Creation uses `weevils run --on`. The driver checks the full container ID before streaming data through stdin over SSH with strict host-key checking. The Docker host must allow docker directly or via passwordless sudo. Each machine has its own filesystem, network, processes and tmux. No mounts or published ports. The driver removes its container on exit and the container expires after 50 minutes if the driver vanishes.
+For a paired Docker host, set JOURNEY_MACHINE and JOURNEY_SSH in the environment or as two lines in `~/.config/weevils-journey/runner`. Both must refer to the same host. Creation uses `weevils run --on`. The driver checks the full container ID before streaming data through stdin over SSH with strict host-key checking. The Docker host must allow docker directly or via passwordless sudo. Each machine has its own filesystem, network, processes and tmux. No mounts or published ports. The driver removes its container on exit and the container expires after 75 minutes if the driver vanishes.
 
 ## Evidence and one nightly post
 

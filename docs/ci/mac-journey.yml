@@ -9,7 +9,7 @@
       fail-fast: false
       matrix:
         version: [release, next]
-    timeout-minutes: 55
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:

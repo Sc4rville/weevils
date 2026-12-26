@@ -22,28 +22,58 @@ img{display:block;max-width:100%;height:auto;margin:auto;max-height:68vh}
 #notes button{display:block;margin-bottom:8px;width:100%;max-width:72ch;padding-left:0}#notes strong{display:block;font-size:14px}
 details{margin-top:16px}summary{cursor:pointer;min-height:44px;font-weight:650;padding:10px 0}
 dialog{background:var(--bg,#faf9f7);color:inherit;border:none;max-width:100vw;max-height:100dvh;padding:8px;overflow:auto}
-dialog img{max-height:none;max-width:none}dialog button{position:sticky;top:0;left:0;background:var(--bg,#faf9f7);font-weight:bold}dialog::backdrop{background:#12111ac4}
+dialog img{max-height:none;max-width:none}
+dialog .detail{position:relative;width:max-content}
+dialog .detail span{position:absolute;outline:3px solid #e02059;box-shadow:0 0 0 9999px #1112}
+dialog button{z-index:1}dialog .detail{overflow:hidden}dialog button{position:sticky;top:0;left:0;background:var(--bg,#faf9f7);font-weight:bold}dialog::backdrop{background:#12111ac4}
 @media(max-width:760px){#grid{display:block}body{padding-top:22px}#viewer{scroll-margin:10px}#matrix>*{font-size:14px}img{max-height:65vh}nav{font-size:15px}}
+#critics h2{font-size:clamp(24px,3vw,32px);line-height:1.12;letter-spacing:-.03em}
+#critics nav button{padding-left:0;margin-right:8px;font-size:15px;font-weight:650}
+#critics article{margin:28px 0 42px}
+#critics nav{margin:0}#critics h2:first-child{margin-top:22px}
+#critics h3{display:flex;justify-content:space-between;font-size:17px;margin:12px 0;gap:12px;align-items:baseline}
+#critics h3 small{font-weight:500;text-align:right}
+#critics details{margin:0}
+#critics .issue{display:grid;grid-template-columns: minmax(0, .8fr) minmax(0,1.25fr);gap:26px;align-items:center;margin:12px 0}
+#critics .crop{min-width:0}
+#critics button{cursor:pointer}
+#critics .crop button,.pair button{cursor:zoom-in;background:color-mix(in srgb,currentColor 4%,transparent);display:block;padding:0;width:100%;overflow:hidden}
+#critics .crop img{max-height:220px}
+#critics .crop small{display:block;text-align:center;font-variant-numeric:tabular-nums;font-size:12px;padding:4px 0}
+#critics .why{font-size:19px;font-weight:620;line-height:1.3;margin:6px 0 10px;overflow-wrap:anywhere}
+#critics .action{margin:0;overflow-wrap:anywhere}
+#critics .route{display:flex;margin:14px 0;gap:14px}
+#critics .route strong{font-size:26px;min-width:1.45em;text-align:right}
+#critics a{display:inline-block;color:inherit;min-height:44px}
+#critics .pair{display:flex;align-items:flex-start;justify-content:center;gap:10px;margin:10px 0 20px}
+#critics .pair button{max-width:290px;min-width:0}
+#critics .pair img{width:100%;object-fit:contain}
+@media(max-width:680px){
+ #critics .issue{display:flex;flex-direction:column-reverse;gap:10px;align-items:stretch}
+ #critics .crop img{max-height:160px}#critics h3{font-size:15px}#critics h3 small{font-size:12px}
+ #critics article{margin:18px 0 30px}
+}
 </style></head>
 <body>
 <p class="hint" id="date"></p><h1 id="headline"></h1><p id="lead"></p>
+<section id="critics"></section>
+<h2 id="journey">Journey in pictures</h2>
 <p id="frictions"></p><p id="mac" class="hint"></p>
-<h2>Le parcours en images</h2>
-<p class="hint">Choisis une étape pour voir l’écran. ✓ vérifié · ✗ échec · — sans preuve.</p>
+<p class="hint">Choose a step to see the screen. ✓ verified · ✗ failed · — unverified.</p>
 <nav id="platform"></nav>
 <div id="grid"><section><div id="matrix"></div><p id="status" class="hint"></p></section>
 <section id="viewer"><nav id="view"></nav><nav id="version"></nav>
-<figure><button id="enlarge" aria-label="Agrandir la capture"><img id="shot" alt=""></button>
+<figure><button id="enlarge" aria-label="Open screenshot"><img id="shot" alt=""></button>
 <figcaption id="caption"></figcaption></figure><p id="comparison" class="hint"></p></section></div>
-<h2>Ce qui a gêné les testeurs</h2><p id="totals"></p><div id="notes"></div>
-<details><summary>Comment lire le test</summary>
+<h2>Usability testers</h2><p id="totals"></p><div id="notes"></div>
+<details><summary>How to read this report</summary>
 <p>Chaque version part d’une machine vide. Le programme utilise le lien public sans adresse externe ni mise à jour automatique. Il vérifie la version avant de connecter les deux abonnements. Le lien du téléphone ouvre l’application dans Chromium.</p>
 <p>Le téléphone envoie un calcul au hasard à Claude. Le bureau observe le même compte. Puis weevboss confie une étiquette à Codex. Le test vérifie la session, le fichier et la réponse mot à mot, puis les données de la fiche For you. Son résumé à l’écran est rédigé séparément et peut conserver certains détails.</p>
 <p>Les captures montrent un écran au format iPhone et un ordinateur, sans appareil physique. Les testeurs Opus prennent ensuite la main dans trois navigateurs indépendants. Ils ne voient que les images. Leur avis est une piste à vérifier. Le profil débutant sur Mac ne prouve pas une exécution sur macOS.</p>
 <p id="auth"></p><p id="run" class="hint"></p></details>
-<dialog id="zoom"><button>Fermer</button><img alt=""></dialog>
+<dialog id="zoom"><button>Close</button><div class="detail"><img alt=""><span hidden></span></div></dialog>
 <script>
-const {id,data}=/*RESULTS*/
+const {id,data,ranked}=/*RESULTS*/
 const $=s=>document.getElementById(s)
 const all=Object.values(data), lost=x=>x.result.reason.startsWith('For you detail lost')
 const count=all.filter(lost).length
@@ -51,17 +81,26 @@ const linux=['release','next'].filter(k=>data[k])
 const labels=['numéro de lot','numéro de commande','mention « defaced » (étiquette abîmée)']
 const missing=s=>['batch','order','condition'].flatMap((f,i)=>s.includes(f)?[labels[i]]:[]).join(', ')
 $('date').textContent=id.slice(6,8)+'/'+id.slice(4,6)+'/'+id.slice(0,4)+' · '+id.slice(9,11)+' h '+id.slice(11,13)+' UTC · '+Object.keys(data).map(k=>(k.startsWith('mac-')?'Mac ':'')+data[k].result.version).join(' / ')
-$('headline').textContent=count===all.length?'Codex a terminé. For you perd des détails.':all.every(x=>x.result.passed)?'Le résultat arrive dans For you.':'Le parcours reste incomplet.'
-$('lead').textContent=count===all.length?'Claude a répondu juste et Codex a copié le fichier à l’identique. À l’étape 4, les données de la fiche ont perdu des éléments sur '+(count===2?'les deux versions':count+' essai(s)')+' — '+[...new Set(all.map(x=>missing(x.result.reason)))].join(' / ')+'.':all.map(x=>x.result.version+' '+(x.result.passed?'✓':'✗ étape '+x.result.step+' · '+x.result.reason)).join(' · ')
+$('headline').textContent=ranked[0]?.cause==='result-buried'?'Le résultat passe après les questions.':count===all.length?'Codex a terminé. For you perd des détails.':all.every(x=>x.result.passed)?'Le résultat arrive dans For you.':'Le parcours reste incomplet.'
+$('lead').textContent=count===all.length?'Étape 4 · Le détail envoyé à For you perd des informations — '+[...new Set(all.map(x=>missing(x.result.reason)))].join(' / ')+'. Le résumé peut en reprendre une partie.':all.map(x=>x.result.version+' '+(x.result.passed?'✓':'✗ étape '+x.result.step+' · '+x.result.reason)).join(' · ')
 $('mac').textContent=data['mac-next']||data['mac-release']?'':'Mac non testé. Le test avec de vrais comptes attend un accès GitHub protégé et les connexions sécurisées.'
 $('auth').textContent=all.some(x=>x.result.auth==='access')?'Au moins un essai a utilisé l’accès temporaire de l’abonnement Claude. La connexion longue durée reste à valider.':'Seuls les accès des abonnements sont utilisés.'
-$('run').textContent='Essai '+id+' · '+all.map(x=>[x.result.version,x.result.revision].join(' ')).join(' / ')
+$('run').textContent=all.map(({result:r})=>[r.version,r.revision,'· Run',r.runId||id].join(' ')).join(' / ')
+for(const {result:r} of all){
+ const reasons={'stale':'version publiée en retard','rate-limited':'trop de téléchargements rapprochés (HTTP 429)'}
+ const earlier=(r.priorAttempts||[]).map(k=>reasons[k]).filter(Boolean)
+ if(earlier.length){
+   const note=document.createElement('p')
+   note.textContent='Avant cet essai de '+r.version+', '+earlier.length+' installations ont été interrompues avant toute connexion aux comptes — '+earlier.join(', puis ')+'.'
+   $('run').before(note)
+ }
+}
 const steps=[
- ['welcome','1 · Installation et accueil','1 device signed in'],['claude','2 · Claude Code','2 claude connected'],['codex','2 · Codex','2 codex connected'],
- ['thread','3 · Discussion'],['question','Premier message','3 waiting for Claude reply'],['reply','Réponse correcte','3 Claude answered correctly'],
- ['task','4 · Consigne à weevboss','4 waiting for Codex session'],['dispatched','Nouvelle session','4 waiting for Codex result'],
- ['session','Fichier et réponse Codex','4 Codex finished, waiting for For you'],['feed','Fiche visible dans For you'],['detail','Contenu complet','4 Codex result in For you'],
- ['sidebar','Menu latéral'],['settings','Réglages'],['failure','Dernier écran']]
+ ['welcome','1 · Install and welcome','1 device signed in'],['claude','2 · Claude Code','2 claude connected'],['codex','2 · Codex','2 codex connected'],
+ ['thread','3 · Thread'],['question','First message','3 waiting for Claude reply'],['reply','Correct answer','3 Claude answered correctly'],
+ ['task','4 · Request to weevboss','4 waiting for Codex session'],['dispatched','New session','4 waiting for Codex result'],
+ ['session','Codex file and reply','4 Codex finished, waiting for For you'],['feed','Card visible in For you'],['detail','Complete result','4 Codex result in For you'],
+ ['sidebar','Sidebar'],['settings','Settings'],['failure','Last screen']]
 let os='',size='phone',step='feed',channel=linux.at(-1),mode=''
 if(!data[channel]?.shots['phone-feed'])step=data[channel]?.shots['phone-failure']?'failure':'welcome'
 function button(parent,label,fn,active){
@@ -76,7 +115,19 @@ function show(path,title,info=''){
  $('caption').textContent=title;$('comparison').textContent=info
 }
 function jump(){if(matchMedia('(max-width:760px)').matches)$('viewer').scrollIntoView()}
-function open(path){const d=$('zoom');d.querySelector('img').src=path;d.showModal();d.scrollTo(0,0)}
+async function open(path,rect){
+ const d=$('zoom'), image=d.querySelector('img'), mark=d.querySelector('span')
+ mark.hidden=true
+ image.src=path
+ d.showModal()
+ await image.decode()
+ d.scrollTo(0,0)
+ if(rect){
+  mark.hidden=false
+  Object.assign(mark.style,{left:rect.x+'px',top:rect.y+'px',width:rect.width+'px',height:rect.height+'px'})
+  d.scrollTo(rect.x-Math.max(0,(d.clientWidth-rect.width)/2),rect.y-Math.max(0,(d.clientHeight-rect.height-80)/2))
+ }
+}
 $('zoom').onclick=()=>$('zoom').close()
 $('enlarge').onclick=()=>open($('shot').src)
 function draw(){
@@ -86,7 +137,7 @@ function draw(){
  const name=size+'-'+(step==='detail'?'feed':step)
  for(const k of ['platform','view','version','matrix','notes'])$(k).replaceChildren()
  for(const [key,text] of [['','Linux'],['mac-','macOS']])button('platform',text,()=>{os=key;channel=os+'next';mode='';draw()},os===key)
- for(const [key,text] of [['phone','iPhone'],['desktop','Ordinateur']])button('view',text,()=>{size=key;draw()},size===key)
+ for(const [key,text] of [['phone','iPhone'],['desktop','Desktop']])button('view',text,()=>{size=key;draw()},size===key)
  const head=document.createElement('div')
  for(const k of ['',...keys]){const e=document.createElement('b');e.textContent=k?(data[k]?.result.version||data[k.replace('mac-','')]?.result.version||k.replace('mac-','')):'';head.append(e)}
  $('matrix').append(head)
@@ -101,6 +152,7 @@ function draw(){
       (key==='welcome'||key==='claude'&&x.result.reason.includes('claude')||key==='codex'&&x.result.reason.includes('codex')||key==='reply'&&x.result.reason.includes('Claude reply')||key==='session'&&x.result.reason.includes('Codex result')))
     const pass=shot?.ok&&(!mark||x.result.marks.includes(mark))
     b.textContent=failed?'✗':pass?'✓':'—';b.className=failed?'fail':pass?'pass':''
+    if(x)b.onclick=()=>{channel=k}
     row.append(b)
    }
  }
@@ -111,18 +163,18 @@ function draw(){
  for(const k of keys)if(data[k])button('version',data[k].result.version,()=>{channel=k;mode='';draw()},channel===k&&!mode)
  if(!shot?.diff || mode==='ref-'&&!current?.approved)mode=''
  if(shot?.diff){
-   if(current.approved)button('version','Référence',()=>{mode='ref-';draw()},mode==='ref-')
-   button('version','Écarts',()=>{mode='diff-';draw()},mode==='diff-')
+   if(current.approved)button('version','Baseline',()=>{mode='ref-';draw()},mode==='ref-')
+   button('version','Differences',()=>{mode='diff-';draw()},mode==='diff-')
  }
  const note=current?.approved?'Référence validée le '+current.approved.slice(6,8)+'/'+current.approved.slice(4,6)+'.':'Aucune référence validée. Les écarts comparent next à la version publiée.'
  const fields=current?.fields[size]
  const extra=fields&&name.endsWith('feed')?' La fiche affiche '+fields.filter(Boolean).length+' des trois éléments.':''
  show(shot?mode+shot.path:'',shot?steps.find(s=>s[0]===step)[1]+extra:'Aucune capture pour cette étape.',shot?(mode==='diff-'?shot.diff.percent+' % de pixels différents en rose. Les textes et les heures changent aussi. ':'')+note:'')
- const people={mac:'Début sur Mac',mobile:'Téléphone seul',fr:'Francophone débutant'}
+ const people={mac:'Mac newcomer',mobile:'Phone only',fr:'French newcomer'}
  const testers=keys.filter(k=>data[k]).flatMap(k=>Object.entries(data[k].testers).map(([role,t])=>({...t,role,k})))
  const notes=testers.flatMap(t=>t.notes.map(n=>({...n,...t})))
  const broken=testers.filter(t=>t.notes.some(n=>/No longer here/i.test(n.note))).length
- if(!os)$('frictions').textContent=broken?broken+' essais sur '+testers.length+' ont signalé « No longer here » en ouvrant le lien de la tâche.'+
+ if(!os)$('frictions').textContent=broken?'Le lien de la tâche a mené à « No longer here » dans '+broken+' essais sur '+testers.length+'.'+
    (notes.some(n=>n.note.includes('1 done'))?' Le menu disait aussi « 1 done » alors que la conversation annonçait encore un travail en cours.':''):''
 
  $('totals').textContent=testers.length?testers.filter(t=>t.status==='found').length+' sur '+testers.length+' déclarent avoir fini. '+notes.length+' observations. Touche une remarque pour voir l’écran du testeur.':'Aucun testeur sur cette plateforme.'
@@ -133,4 +185,5 @@ function draw(){
  }
 }
 draw()
+/*CRITICS*/
 </script></body></html>

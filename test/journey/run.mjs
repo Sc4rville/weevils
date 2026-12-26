@@ -74,7 +74,10 @@ function test(channel) {
     reason = 'Ubuntu setup failed'
     requireOK(docker(['exec', '-i', name, 'bash', '-s'], file('base.sh'), 180))
     reason = 'public install failed'
-    const installed = requireOK(exec('bash -s -- ' + channel, file('install.sh'), 900))
+    const install = exec('bash -s -- ' + channel, file('install.sh'), 900)
+    if (install.status !== 0 && exec("grep -q 'curl: (22).*429' .journey-install").status === 0)
+      reason = 'public installer rate limited (HTTP 429)'
+    const installed = requireOK(install)
     reason = 'revision check failed'
     revision = /^weevils ([a-f0-9]{7,40})$/.exec(installed)?.[1] || ''
     const branch = channel === 'release' ? 'main' : 'next'
@@ -88,7 +91,7 @@ function test(channel) {
         ?.split('/').pop().split('^')[0] || version
     }
     reason = 'Playwright setup failed'
-    const files = ['package.json','package-lock.json','install.sh','enable.sh','live.mjs','eyes.mjs','testers.mjs','pack.mjs']
+    const files = ['package.json','package-lock.json','install.sh','enable.sh','live.mjs','eyes.mjs','opus.mjs','rubric.mjs','references.mjs','critics.mjs','testers.mjs','pack.mjs']
     const sources = Object.fromEntries(files.map(f => [f,file('browser/' + f)]))
     sources['phone.mjs'] = file('phone.mjs')
     const copy = 'const fs=require("node:fs");fs.mkdirSync("journey");for(const [f,s] of Object.entries(JSON.parse(fs.readFileSync(0))))fs.writeFileSync("journey/"+f,s)'
@@ -110,6 +113,10 @@ function test(channel) {
     const passedAPI = phone.status === 0 && last === '4 Codex result in For you'
     if (marks.includes('4 Codex finished, waiting for For you'))
       exec('cd journey && node testers.mjs 2>/dev/null', undefined, 480)
+    // A critique never changes the journey's result. Even partial journeys
+    // are worth reviewing if the browser got as far as the welcome screen.
+    if (marks.includes('1 device signed in'))
+      exec('cd journey && test -f evidence/checks.json && node critics.mjs 2>/dev/null', undefined, 900)
     if (passedAPI) reason = 'evidence unavailable'
     save(dir, requireOK(exec('cd journey && node pack.mjs', undefined, 120)))
     if (passedAPI) {

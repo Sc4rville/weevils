@@ -11,7 +11,7 @@ for f in accounts.mjs base.sh create.sh install.sh mac.mjs evidence.mjs phone.mj
   install -m 600 "$f" "$bin/$f"
 done
 mkdir -p "$bin/browser"
-install -m 600 browser/*.{json,mjs,sh,html} "$bin/browser/"
+install -m 600 browser/*.{json,mjs,js,sh,html} "$bin/browser/"
 npm ci --prefix "$bin/browser" --ignore-scripts --no-audit --no-fund
 command -v weevils >/dev/null
 node=$(command -v node)
@@ -23,7 +23,7 @@ Type=oneshot
 WorkingDirectory=%h/.local/share/weevils-journey
 Environment="PATH=%h/.local/bin:$(dirname "$node"):/usr/local/bin:/usr/bin:/bin"
 ExecStart="$node" run.mjs --post
-TimeoutStartSec=180min
+TimeoutStartSec=220min
 UMask=0077
 UNIT
 cat > "$units/weevils-journey.timer" <<'UNIT'

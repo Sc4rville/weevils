@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { collect, rank } from './rank.mjs'
 import { PNG } from 'pngjs'
 import pixelmatch from 'pixelmatch'
 import { area, views, roles, names, read } from '../evidence.mjs'
@@ -49,6 +50,7 @@ export function render(id, publish = false) {
   const staging = area+'/build-'+id
   fs.mkdirSync(staging, {recursive:true})
   let changed = 0
+  const observations = []
   for (const channel of channels) {
     const src = dir+'/'+channel
     if (!exists(src+'/run.json')) continue
@@ -89,10 +91,13 @@ export function render(id, publish = false) {
       testers[r] = {status,notes}
     }
     const fields = Object.fromEntries(views.map(v => [v,JSON.parse(read(src+'/'+v+'-fields.json','null'))]))
-    data[channel] = {result,checks,approved,shots,testers,fields}
+    const {routes,critics,findings} = collect(src,channel,staging)
+    observations.push(...findings)
+    data[channel] = {result,checks,approved,shots,testers,fields,routes,critics}
   }
-  const json = JSON.stringify({id,data}).replaceAll('<','\\u003c')
-  const template = read(new URL('./report.html',import.meta.url))
+  const json = JSON.stringify({id,data,ranked:rank(observations)}).replaceAll('<','\\u003c')
+  const view = read(new URL('./critique-view.js',import.meta.url))
+  const template = read(new URL('./report.html',import.meta.url)).replace('/*CRITICS*/',()=>view)
   if (!template || !Object.keys(data).length) throw Error('No results')
   fs.writeFileSync(staging+'/index.html',template.replace('/*RESULTS*/',()=>json))
   if (exists(output)) fs.renameSync(output,staging+'-old')

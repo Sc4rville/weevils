@@ -65,6 +65,11 @@ export async function screens() {
     for (const view of ['phone', 'desktop']) pages[view] = await openApp(browser, view === 'phone')
   } catch (e) { await browser.close(); throw e }
   const main = pages.phone
+  const routes = {}
+  function record(key, taps, complete = true) {
+    routes[key] = {taps, complete}
+    fs.writeFileSync(out+'/routes.json', JSON.stringify(routes))
+  }
   return {
     cookie: async () => (await main.context().cookies(origin)).map(c => c.name + '=' + c.value).join('; '),
     async connected(tool) {
@@ -77,6 +82,7 @@ export async function screens() {
     shot, note, close: () => browser.close(),
     async connect(tool) {
       await main.getByText(tool === 'codex' ? 'Connect Codex' : 'Connect Claude', { exact: true }).first().click()
+      record('connect-'+tool,['Connect '+(tool==='codex'?'Codex':'Claude')])
     },
     async enter() {
       await shot('thread', async page => {
@@ -88,11 +94,13 @@ export async function screens() {
     },
     async send(text, key) {
       const field = main.locator('form.composer textarea:visible').first()
+      await field.click()
       await field.fill(text)
       await shot(key)
       const posted = main.waitForResponse(r => r.url() === origin + '/api/main' && r.request().method() === 'POST', { timeout: 30000 })
       await main.locator('form.composer button.send[type=submit]:visible').first().click()
       if (!(await posted).ok()) throw Error()
+      if (key === 'question') record('send',['Composer','Send'])
     },
     async finish(worker) {
       await shot('feed', async page => {
@@ -101,6 +109,7 @@ export async function screens() {
         await card.waitFor()
         await card.scrollIntoViewIfNeeded()
         if (!await card.isVisible() || !(await card.innerText()).trim()) throw Error()
+        if (page === main) record('result',['For you'])
         // The visible card may be an independent generated summary.
         const text = await card.innerText()
         const label = fs.readFileSync(homedir()+'/projects/orchard/label.txt','utf8')
@@ -123,6 +132,48 @@ export async function screens() {
         await page.reload()
         await page.getByText(/Plum-b[a-f0-9]{7}/).first().waitFor()
       })
+      await measurePaths(browser,record)
     }
+  }
+}
+
+export async function measurePaths(browser,record) {
+  // Count independent paths from the phone's thread. No deep links, no
+  // inherited menu state, no settings on the owner's actual device.
+  for (const key of ['session','theme']) {
+    const taps = []
+    const tap = async (label, target) => {
+      await target.first().click()
+      taps.push(label)
+    }
+    let page
+    try {
+      page = await openApp(browser,true)
+      await tap('Menu',page.locator('.nx-menu'))
+      if (key === 'theme') {
+        await tap('Settings',page.locator('.settings-fold'))
+        await tap('Theme',page.getByText(/^theme$/i))
+        await capture(page,out+'/phone-themes.png')
+        const before = await page.locator('html').getAttribute('data-theme')
+        const original = page.locator('.theme-pick button').filter({hasText:'✓'}).first()
+        const previous = await original.count() ? (await original.innerText()).replace('✓','').trim() : ''
+        const target = before === 'dark' ? 'Light' : 'Dark'
+        await tap(target,page.locator('.theme-pick').getByText(new RegExp('^'+target+'$', 'i')))
+        await page.waitForFunction(old => document.documentElement.dataset.theme !== old && !!document.documentElement.dataset.theme, before)
+        // Restoration is outside the measured path.
+        if (previous) await page.locator('.theme-pick').getByText(previous,{exact:true}).first().click({timeout:2000}).catch(()=>{})
+      } else {
+        const group = page.locator('.nx-project').filter({hasText:/orchard/i}).first()
+        const head = group.locator('button.nx-project-head')
+        if (await head.getAttribute('aria-expanded') === 'false') await tap('Project',head)
+        const session = group.locator('button.nx-sub:not(.nx-more)')
+        if (!await session.first().isVisible() && await group.locator('button.nx-more').isVisible())
+          await tap('Done',group.locator('button.nx-more'))
+        await tap('Session',session)
+        await page.getByText(/Plum-b[a-f0-9]{7}/).first().waitFor()
+      }
+      record(key,taps)
+    } catch { record(key,taps,false) }
+    finally { await page?.context().close() }
   }
 }

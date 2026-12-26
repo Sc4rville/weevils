@@ -63,3 +63,36 @@ test('approval needs complete evidence, preserves separate references and flags 
   assert.equal(render(id),1)
   assert(fs.existsSync(area+'/runs/'+id+'/report/diff-next-phone-feed.png'))
 })
+
+const {rank,collect} = await import('./browser/rank.mjs')
+const {valid} = await import('./browser/rubric.mjs')
+test('deduplicate causes across critics and versions and rank by severity times exposure',()=>{
+  const base = {cause:'result-buried',frame:'phone-feed',channel:'release',severity:'annoying',role:'ceo'}
+  const ranked = rank([base,{...base,channel:'next',role:'design',severity:'would-quit'},
+    {...base,cause:'theme-route',severity:'would-quit'}, {...base,cause:'session-route',severity:'annoying'}])
+  assert.deepEqual(ranked.map(x=>[x.cause,x.score]),[['result-buried',9],['session-route',4],['theme-route',3]])
+  assert.equal(ranked[0].items.length,2)
+  assert.equal(ranked[0].items[0].channel,'next')
+  const layout = {...base,cause:'overflow'}
+  assert.equal(rank([layout,{...layout,frame:'phone-sidebar'}]).length,2)
+})
+test('critic crops refer to real pixels and invalid evidence never counts',()=>{
+  const dir=scratch+'/critics'
+  fs.mkdirSync(dir)
+  const issue={cause:'alignment',frame:'phone-reply',box:[250,0,750,500],severity:'cosmetic',
+    why:'A column is shifted.',fix:'Align the columns.'}
+  assert(!valid({...issue,why:'https://private.example'}))
+  assert(!valid({...issue,box:[0,0,0,400]}))
+  const p=new PNG({width:100,height:80})
+  p.data.fill(255)
+  p.data[4*25]=27
+  fs.writeFileSync(dir+'/phone-reply.png',PNG.sync.write(p))
+  fs.writeFileSync(dir+'/design.json',JSON.stringify({state:'reviewed',issues:[
+    issue,{...issue,frame:'../private'},{...issue,box:[-1,0,500,700]},{...issue,frame:'desktop-feed'}
+  ]}))
+  const {findings,critics}=collect(dir,'next',dir)
+  assert.equal(findings.length,1)
+  assert.equal(critics.skim,'unavailable')
+  assert.deepEqual(findings[0].rect,{x:25,y:0,width:50,height:40})
+  assert.equal(PNG.sync.read(fs.readFileSync(dir+'/'+findings[0].image)).data[0],27)
+})

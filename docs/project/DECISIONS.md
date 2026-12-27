@@ -2,6 +2,9 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-99 · 2026-12-27 · Give each phone scene space for the title and supporting artwork
+- The moving menu and session used the status bar area. Both now start below it. On narrow screens the laptop and figure move above the phone. The voice scene clears the header and keeps its labels legible. T-3, r1566.
+
 ## D-98 · 2026-12-27 · Count the conversations marked with working stars in the sidebar
 - The sidebar waited for two messages while the stars counted work immediately. The sky and machine totals now count working threads with a sidebar star, excluding offline sessions. T-3, r1563.
 

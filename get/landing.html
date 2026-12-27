@@ -196,8 +196,9 @@ a { color: inherit; }
 @keyframes rec { 50% { opacity: .3 } }
 .ap .home { position: absolute; left: 50%; bottom: 8px; width: 134px; height: 5px; margin-left: -67px; background: var(--ink); opacity: .8; z-index: 9; }
 /* the side bar */
-.ap .lay { position: absolute; inset: 0; }
-.ap .scrim { position: absolute; inset: 0; z-index: 3; background: rgba(0,0,0,.34); }
+/* Keep the phone's status bar above both sliding views. */
+.ap .lay, .ap .scrim { position: absolute; inset: 46px 0 0; }
+.ap .scrim { z-index: 3; background: rgba(0,0,0,.34); }
 .ap .side { position: absolute; left: 0; top: 0; bottom: 0; z-index: 4; width: 86%; display: flex; flex-direction: column; background: transparent; font-size: 16px; }
 .ap .side .lead { flex: none; height: 46px; background: var(--agent); }
 .ap .band { background: var(--c); }
@@ -254,10 +255,10 @@ a { color: inherit; }
 .deck::before { content: ''; position: absolute; left: 50%; top: 0; width: 15%; height: 42%; transform: translateX(-50%); background: #a2a2a9; border-radius: 0 0 8px 8px; }
 
 /* ── 1b. think out loud to ChatGPT; the plan crosses over to weevboss, which puts the machines to work ── */
-#voice { padding-top: 30px; padding-bottom: 70px; }
+#voice { padding-top: calc(var(--bar) + 30px); padding-bottom: 40px; }
 .vtext .sub { margin-top: 20px; }
 .vstage { position: relative; height: 566px; margin: 26px calc(var(--pad) * -1) 0; padding: 0 var(--pad); overflow: hidden; }
-.vrail { position: relative; height: 100%; will-change: transform; }
+.vrail { --gap: 44px; position: relative; height: 100%; will-change: transform; }
 .said { position: absolute; z-index: 4; left: 0; top: 54px; width: 42%; }
 .said p { margin: 0; letter-spacing: -0.025em; }
 .said .was { min-height: 1.2em; font-size: 14px; line-height: 1.25; font-weight: 600; color: rgba(255,255,255,.38); margin-bottom: 8px; }
@@ -266,7 +267,13 @@ a { color: inherit; }
 .vme img { position: absolute; left: 0; bottom: 0; height: 100%; width: auto; transform: scaleX(-1); visibility: hidden; }
 .vme img.on { visibility: visible; }
 #v-a { --pw: min(52vw, 206px); right: 0; top: 10px; z-index: 2; }
-#v-b { --pw: min(60vw, 230px); left: calc(150% + 24px - var(--pw) / 2); top: 10px; z-index: 2; }
+#v-b { --pw: min(60vw, 230px); left: calc(150% + var(--gap) - var(--pw) / 2); top: 10px; z-index: 2; }
+#v-b .ap, #ph .ap { font-size: 23px; line-height: 1.26; }
+#v-b .ap .who, #v-b .ap .top, #ph .ap .who, #ph .ap .top { font-size: 21px; }
+#ph .strip { font-size: 23px; }
+#ph .shead { flex-wrap: wrap; row-gap: 3px; font-size: 22px; }
+#ph .shead span { flex-basis: 80%; white-space: normal; }
+#ph .shead small { margin-left: 34px; font-size: 21px; }
 .phone.gpt .scr { background: #fff; }
 .gname { position: absolute; left: 0; right: 0; top: 13%; text-align: center; font: 600 calc(var(--pw) * .062)/1 var(--font); letter-spacing: -0.01em; color: #8e8e93; }
 .orbw { --v: 1; position: absolute; left: 50%; top: 45%; width: 58%; aspect-ratio: 1; transform: translate(-50%, -50%) scale(var(--v)); transition: transform 130ms ease-out, opacity 900ms ease-out; }
@@ -290,7 +297,7 @@ a { color: inherit; }
 .vwires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 1; }
 .vwires path { fill: none; stroke: #33333b; stroke-width: 3; stroke-linecap: square; stroke-linejoin: miter; }
 .vwires path.on { stroke: var(--lime); }
-.vm { position: absolute; z-index: 2; left: calc(100% + 24px); width: 100%; top: 516px; display: flex; justify-content: center; gap: 30px; font-size: 17px; }
+.vm { position: absolute; z-index: 2; left: calc(100% + var(--gap)); width: 100%; top: 516px; display: flex; justify-content: center; gap: 30px; font-size: 17px; }
 .vm .box { --d: 5px; }
 .flier { position: absolute; left: 0; top: 0; z-index: 6; width: 20px; height: 20px; pointer-events: none; visibility: hidden; will-change: transform; }
 .flier.on { visibility: visible; }
@@ -306,12 +313,21 @@ a { color: inherit; }
 .steps li i { flex: none; width: 1.25em; height: 1.25em; display: grid; place-items: center; font-size: .62em; letter-spacing: 0; background: rgba(0,0,0,.1); color: rgba(0,0,0,.5); }
 .steps li.on { color: #000; }
 .steps li.on i { background: #000; color: var(--lime); }
-.stage { position: relative; height: 480px; margin-top: 20px; }
-.stage .laptop { --lw: min(122vw, 470px); left: -26%; top: 0; }
-.stage .phone { --pw: min(58vw, 230px); right: 2px; top: 4px; z-index: 2; }
-.talk { position: absolute; left: -30px; bottom: -36px; height: 280px; aspect-ratio: 520 / 990; z-index: 3; pointer-events: none; }
+.stage { container-type: inline-size; position: relative; height: 480px; margin-top: 20px; }
+.stage .deck { box-shadow: 4px 4px 0 rgba(0,0,0,.16); }
+.stage .laptop { --lw: calc(44cqw - 128px); right: calc(var(--lw) * .07); top: 50%; transform: translateY(-50%); }
+.stage .phone { --pw: min(58vw, 230px); inset-inline: 0; margin-inline: auto; top: 4px; z-index: 4; }
+.talk { position: absolute; left: calc(25% - 60px); top: 50%; transform: translate(-50%, -50%); height: min(380px, 85cqw - 240px); aspect-ratio: 520 / 990; z-index: 3; pointer-events: none; }
 .talk img { position: absolute; left: 0; bottom: 0; height: 100%; width: auto; visibility: hidden; }
 .talk img.on { visibility: visible; }
+
+/* Stack the supporting illustration above the phone when the sides are too narrow. */
+@media (max-width: 599px) {
+  .stage { height: 594px; }
+  .stage .laptop { --lw: 150px; right: calc(50% - 44px); top: 104px; transform: translate(50%, -100%); }
+  .talk { left: calc(50% - 99px); top: 104px; height: 104px; transform: translate(-50%, -100%); }
+  .stage .phone { top: 126px; }
+}
 
 /* ── 3. every conversation, from every machine, into your own GitHub ── */
 #mine { padding-top: calc(var(--bar) + 54px); padding-bottom: 80px; }
@@ -357,6 +373,14 @@ a { color: inherit; }
 .oss { margin-top: 56px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; color: rgba(255,255,255,.66); }
 
 /* ── a wide screen ── */
+@media (min-width: 600px) and (max-width: 899px) {
+  .vtext { text-align: center; }
+  .vtext .sub { margin-inline: auto; }
+  #v-b { --pw: 276px; }
+  .vstage { height: 660px; }
+  .vm { top: 610px; }
+}
+
 @media (min-width: 900px) {
   :root { --bar: 70px; }
   .hgrid { grid-template-areas: "l c r"; grid-template-columns: 1fr auto 1fr; column-gap: 110px; align-items: center; }
@@ -368,23 +392,21 @@ a { color: inherit; }
   .core { flex-direction: column; gap: 12px; padding: 18px 22px 16px; font-size: 30px; margin: 0; }
   .core img { width: 74px; height: 74px; }
   .hfoot { flex-direction: row; align-items: center; justify-content: space-between; margin-top: 50px; }
-  #voice { padding-top: 40px; padding-bottom: 100px; }
+  #voice { padding-top: calc(var(--bar) + 40px); padding-bottom: 44px; }
   .vtext { display: grid; grid-template-columns: auto 1fr; align-items: end; gap: 56px; }
   .vtext .h1 { font-size: calc(var(--h1) * .8); }
   .vtext .sub { margin: 0 0 6px; }
   .vstage { height: 590px; margin: 44px 0 0; padding: 0; overflow: visible; }
-  .said { top: 10px; width: 24%; }
+  .said { top: 10px; width: 21%; }
   .said .was { font-size: 17px; } .said .now { font-size: clamp(22px, 2.1vw, 28px); }
   .vme { left: 2%; bottom: -30px; height: 450px; }
   #v-a { --pw: min(244px, 20vw); left: 25%; right: auto; top: 0; }
   #v-b { --pw: min(244px, 20vw); left: 59%; top: 0; }
-  .vm { left: auto; width: auto; right: 0; top: 236px; flex-direction: column; align-items: flex-end; gap: 30px; font-size: clamp(20px, 2vw, 26px); }
+  .vm { left: auto; width: auto; right: 0; top: min(246px, 20.16vw); transform: translateY(-50%); flex-direction: column; align-items: flex-end; gap: 30px; font-size: clamp(20px, 2vw, 26px); }
   #iface .wrap { display: grid; grid-template-columns: 330px 1fr; gap: 30px; align-items: center; }
   .stage { height: 600px; margin: 0; }
   #iface { padding-top: calc(var(--bar) + 54px); }
-  .stage .laptop { --lw: 600px; left: 150px; top: 46px; }
-  .stage .phone { --pw: 250px; right: 0; top: 80px; }
-  .talk { left: 0; bottom: -40px; height: 390px; }
+  .stage .phone { --pw: 250px; top: 80px; }
   #mine .wrap { display: grid; grid-template-columns: 1fr 560px; gap: 60px; align-items: center; }
   .field { margin: 0; height: 380px; }
   .src, .hub { font-size: 22px; }
@@ -805,16 +827,19 @@ a { color: inherit; }
   const vface = (k) => ['a', 'b', 'c'].forEach((n) => $('v-w' + n).classList.toggle('on', n === k))
   const inRail = (el) => { const r = el.getBoundingClientRect(), q = rail.getBoundingClientRect(); return { l: r.left - q.left, t: r.top - q.top, r: r.right - q.left, b: r.bottom - q.top, w: r.width, h: r.height } }
   const panned = () => !wide()
+  const panDistance = () => rail.offsetWidth + parseFloat(getComputedStyle(rail).getPropertyValue('--gap'))
   let vroutes = []
   function vLayout() {
     V.wires.setAttribute('width', rail.offsetWidth * 2); V.wires.setAttribute('height', rail.offsetHeight)
     V.wires.innerHTML = ''
     const B = inRail(V.b), under = panned()
+    // Both routes branch from one point, even when the labels have different widths.
+    const fork = Math.round(B.r + Math.max(10, (Math.min(...vbox.map(b => inRail(b).l)) - B.r) * 0.45))
     vroutes = vbox.map((b) => {
       const r = inRail(b)
       let pts
       if (under) { const x0 = Math.round(B.l + B.w / 2), y0 = Math.round(B.b), x1 = Math.round(r.l + r.w / 2), my = Math.round((y0 + r.t) / 2); pts = [[x0, y0], [x0, my], [x1, my], [x1, Math.round(r.t)]] }
-      else { const x0 = Math.round(B.r), y0 = Math.round(B.t + B.h * 0.5), x1 = Math.round(r.l), y1 = Math.round(r.t + r.h / 2), mx = Math.round(x0 + Math.max(10, (x1 - x0) * 0.45)); pts = [[x0, y0], [mx, y0], [mx, y1], [x1, y1]] }
+      else { const x0 = Math.round(B.r), y0 = Math.round(B.t + B.h * 0.5), x1 = Math.round(r.l), y1 = Math.round(r.t + r.h / 2); pts = [[x0, y0], [fork, y0], [fork, y1], [x1, y1]] }
       const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', 'M' + pts.map((q) => q.join(' ')).join(' L')); V.wires.appendChild(p)
       return { b, pts, path: p }
     })
@@ -838,11 +863,11 @@ a { color: inherit; }
   }
   function vEnd() {
     V.was.textContent = LINES[2]; V.now.textContent = LINES[3]; V.sent.classList.add('on')
-    if (panned()) rail.style.transform = `translateX(${-rail.offsetWidth - 24}px)`
+    if (panned()) rail.style.transform = `translateX(${-panDistance()}px)`
     show(vIn, true); show(vRep, true); vLayout(); vroutes.forEach((r) => { r.path.classList.add('on'); light(r.b) })
   }
   async function vFly(alive) {
-    const o = inRail(V.orb), t = inRail(vIn.querySelector('p')), S = rail.offsetWidth + 24
+    const o = inRail(V.orb), t = inRail(vIn.querySelector('p')), S = panDistance()
     const x0 = o.l + o.w / 2, y0 = o.t + o.h / 2, s0 = o.w / 20, x1 = t.l + 18, y1 = t.t + t.h * 0.5
     const at = (x, y, s) => `translate(${Math.round(x - 10)}px, ${Math.round(y - 10)}px) scale(${s})`
     const lift = Math.min(y0, y1) - (panned() ? 40 : 120)

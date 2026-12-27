@@ -16,6 +16,7 @@
 
 ## T-3 · The new-user path, checked on a fresh install
 - **Waits on:** agent · since 2026-12-05
+- **27 December** · The moving menu and session used the status bar area. Both now start below it. On narrow screens the laptop and figure move above the phone. The voice scene clears the header and keeps its labels legible. r1566.
 - **27 December** · The sidebar waited for two messages while the stars counted work immediately. The sky and machine totals now count working threads with a sidebar star, excluding offline sessions. r1563.
 - **27 December** · Opening Connections with an AI selected must still wait for an explicit tap. A saved login can skip a second sign-in only after that choice. r1564.
 - **26 December** · On both fresh Linux installs, each saved AI account waited for its own tap. Neither explains the reuse before that choice. On both sites the camera cutout obscures the session title at 390, 768 and 1440 px. No automatic AI connection reproduced.

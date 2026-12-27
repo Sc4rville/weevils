@@ -45,3 +45,16 @@ it('an unpinned repo stays listed, never behind « + », however old its last pu
   expect(rest.map((x) => x.name)).not.toContain('old')
   expect(listed.length + rest.length).toBe(g.length)
 })
+
+it('includes inactive sibling folders once after a pin, leaving unrelated products behind Add', () => {
+  const local = [
+    { id: 'notes', name: 'notes', repos: ['notes', 'notes-web', 'notes-api'] },
+    { id: 'other', name: 'other', repos: ['other'] },
+    { id: 'app', name: 'app', repos: ['app', 'scratch'] },
+  ]
+  const rows = [{ id: 'notes', name: 'notes', repos: ['notes'], project: snap.projects[1] }]
+  const groups = productGroups(snap, rows, [gh('notes-web', 4)], local)
+  expect(groups.map((g) => g.repos)).toEqual([['app'], ['notes', 'notes-web', 'notes-api']])
+  expect(productGroups(snap, rows, [], local)[1].parts).toEqual(['web', 'api'])
+  expect(snap.projects[1].repos).toEqual(['notes'])
+})

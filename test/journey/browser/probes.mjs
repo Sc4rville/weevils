@@ -143,6 +143,30 @@ const screens={
     data.listed=found===1 && /template/.test(await row.first().innerText()) &&
       !/error|failed|out of sync/i.test(await factory.innerText())
   },
+  async projectfiles(page,shot,data){
+    // A pin puts only the first repository in the activity snapshot. The sibling must remain reachable.
+    await menu(page)
+    const factory=page.locator('.nx-factory:not(.nx-fx-side)')
+    await expand(factory.locator('.nx-project-head'))
+    await expand(factory.locator('.nx-fx-drawer button[aria-expanded]').filter({hasText:/projects/i}).first())
+    const row=factory.locator('.nx-fx-project').filter({hasText:'chalk'})
+    await row.first().waitFor()
+    await row.first().scrollIntoViewIfNeeded()
+    await row.locator('.nx-fx-parts').first().waitFor({timeout:3000}).catch(()=>{})
+    await shot('pinnedproject')
+    data.pinned=await row.count()===1 && /template/.test(await row.first().innerText())
+    await row.first().getByRole('button',{name:'Files of chalk',exact:true}).click()
+    await reveal(page)
+    const folders=page.locator('.page').last()
+    const part=folders.getByText('chalk-template',{exact:true})
+    await part.first().waitFor({timeout:5000}).catch(()=>{})
+    await shot('projectfiles')
+    data.folders=false
+    if(!await part.first().isVisible() || !await folders.getByText('chalk',{exact:true}).first().isVisible()) return
+    await part.first().click()
+    await page.locator('.page').last().getByText(/^readme[.]md$/i).first().waitFor({timeout:8000})
+    data.folders=true
+  },
   async sleep(page,shot,data){
     // The default sidebar excludes proposals. Open the same app's classic
     // Automations drawer, where unaccepted user schedules are listed.
@@ -173,12 +197,23 @@ const screens={
 }
 try {
   for (const [key,check] of Object.entries(screens)) {
-    if(process.argv[2] && process.argv[2]!==key) continue
+    if(process.argv[2] && process.argv[2]!==key && !(process.argv[2]==='projects' && key==='projectfiles')) continue
     try {
       if(key==='projects') clone()
+      if(key==='projectfiles'){
+        local('factory/project',{id:'chalk',repos:siblings,shown:true})
+        if(!local('snapshot').pinnedRepos.includes('chalk')) throw Error()
+      }
       if(key==='sleep') prepare()
       if(key==='clutter') failedId=await failure()
-    } catch { console.log(key,'fixture unavailable') }
+    } catch {
+      console.log(key,'fixture unavailable')
+      if(key==='projectfiles' || key==='projects') {
+        stats.grouped=false
+        save()
+        continue
+      }
+    }
     for (const view of ['phone','desktop']) {
       const prefix=out+'/'+view+'-'
       let page

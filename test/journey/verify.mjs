@@ -137,7 +137,7 @@ test('measure independently, keep failed tasks distinct from successful copies, 
   const id='20261201T090000000Z'
   const dir=parent+'/'+id+'/release'
   fs.mkdirSync(dir,{recursive:true})
-  const data={load:2000,proposalSleep:false,defaultSleep:false,listed:true,exact:true}
+  const data={load:2000,proposalSleep:false,defaultSleep:false,listed:true,pinned:true,folders:true,exact:true}
   const conviction={clear:true,why:'Le bouton explique le choix.'}
   const stats={phone:data,desktop:{...data},git:true,grouped:true,failedTask:true,mislabelled:false,detailOnly:true,
     access:conviction,requests:conviction,feedreview:conviction}
@@ -151,6 +151,12 @@ test('measure independently, keep failed tasks distinct from successful copies, 
     fs.writeFileSync(dir+'/'+view+'-'+step+'.png',PNG.sync.write(new PNG({width:1,height:1})))
   const recurring=Object.entries(findings(dir)).filter(([k])=>!['trust','mockup'].includes(k))
   assert(recurring.every(([,c])=>c.ok===true))
+  for(const field of ['pinned','folders']){
+    stats.phone[field]=false
+    write('probes',stats)
+    assert.equal(findings(dir).projects.ok,false)
+    stats.phone[field]=true
+  }
   const current={latency:{ok:false},access:{ok:null},projects:{ok:true}}
   assert.deepEqual(previousChecks(parent,id,'release',current),{})
   assert.deepEqual(previousChecks(parent,'20261202T090000000Z','release',current),{latency:{id,revision:'abcd123'}})

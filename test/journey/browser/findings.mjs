@@ -47,7 +47,7 @@ export const frames = {
   ...firstFrames,
   working:[...Object.keys(workCases).flatMap(k=>[k+'stars',k+'rows']),'machinecount'],
   access:['access'], latency:['reply','codexreply','claudetimeout','codextimeout'], automation:['automation','covered'],
-  sleep:['sleep','automation'], models:['models'], projects:['projects'],
+  sleep:['sleep','automation'], models:['models'], projects:['projects','pinnedproject','projectfiles'],
   requests:['requests','expanded'], feed:['clutter','invoice','missing','feed','session']
 }
 export function findings(src) {
@@ -75,8 +75,9 @@ export function findings(src) {
   row('sleep',sleep,'« Sleep mode » sur la fiche par défaut — '+scope('defaultSleep')+'. Sur la proposition dans l’interface classique — '+scope('proposalSleep')+'.')
   const models=measured('models',s=>bool(s.exact))
   row('models',models,when(models,'Chaque choix porte sa version.','Les choix ne précisent pas tous la version du modèle.'))
-  const projects=both([bool(stats.git),bool(stats.grouped),measured('projects',s=>bool(s.listed))])
-  row('projects',projects,when(projects,'Les deux dépôts publics sont à jour et regroupés sous chalk dans « Add a project ».','La liste, le regroupement ou la révision diffère de GitHub.'))
+  const projects=both([bool(stats.git),bool(stats.grouped),measured('projects',s=>bool(s.listed)),
+    measured('pinnedproject',s=>bool(s.pinned)),measured('projectfiles',s=>bool(s.folders))])
+  row('projects',projects,when(projects,'Les deux dépôts sont à jour et accessibles ensemble, même après épinglage.','La liste, le regroupement ou la révision diffère de GitHub.'))
   const failed=stats.failedTask===true && has('phone','missing') ? bool(stats.mislabelled) : null
   // A missing item can be late. Require affirmative exclusion to claim a fix.
   const excluded=failed===true ? false : failed===false && stats.detailOnly===true ? true : null

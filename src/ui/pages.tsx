@@ -83,7 +83,7 @@ export function PageView({ page }: { page: Page }) {
     case 'thread':
       return <ThreadPage id={page.id} />
     case 'files':
-      return <FilesPage projectId={page.projectId} repo={page.repo} dir={page.dir} />
+      return <FilesPage folders={page.folders} projectId={page.projectId} repo={page.repo} dir={page.dir} />
     case 'file':
       return <FilePage projectId={page.projectId} repo={page.repo} path={page.path} line={page.line} />
     case 'connections': return <ConnectionsPage initial={page.initial} />
@@ -409,11 +409,25 @@ const FILES_STEP = 500
 /** Préchargement discret (à l'ouverture d'une bande) : l'explorateur s'ouvre ensuite sans attente. */
 export const prefetchRepo = (repo: string, machine: string) => void listFiles(repo, machine).catch(() => undefined)
 
-function FilesPage({ projectId, repo, dir = '' }: { projectId: string; repo?: string; dir?: string }) {
+function FilesPage({ projectId, folders, repo, dir = '' }: { projectId: string; folders?: string[]; repo?: string; dir?: string }) {
   const { snap, push, colors } = useApp()
   const t = useT(M)
-  const project = snap.projects.find((p) => p.id === projectId) ?? (repo ? { id: projectId, name: repo, kind: 'repo' as const, repos: [repo], where: {}, lastActivityAt: 0 } : undefined)
-  const theRepo = repo ?? (project?.repos.length === 1 ? project.repos[0] : undefined)
+  const active = snap.projects.find((p) => p.id === projectId)
+  // The sidebar can open Files without visiting Projects first. Look up inactive siblings there too.
+  const [local, setLocal] = useState<string[]>([])
+  const here = snap.machines[0]?.id
+  const lookup = !folders && !repo && active && !selfProject(active)
+  useEffect(() => {
+    if (!lookup || !here) return
+    let cancelled = false
+    void api.repos(here).then((r) => {
+      if (!cancelled) setLocal(r.mothers?.find((m) => m.id === projectId)?.repos ?? [])
+    }, () => {})
+    return () => { cancelled = true }
+  }, [lookup, here, projectId])
+  const repos = [...new Set([...(active?.repos ?? []), ...(folders ?? local)])]
+  const project = active ?? (repo || repos.length ? { id: projectId, name: repo ?? projectId, where: {} as Record<string, string> } : undefined)
+  const theRepo = repo ?? (repos.length === 1 ? repos[0] : undefined)
   const machine = (theRepo && project?.where[theRepo]) || (snap.machines[0]?.id ?? '')
   const [files, setFiles] = useState<string[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -434,7 +448,7 @@ function FilesPage({ projectId, repo, dir = '' }: { projectId: string; repo?: st
   if (!theRepo) {
     return (
       <Shell slot={slot} kicker={project.name} title={t.folders}>
-        {project.repos.map((r) => (
+        {repos.map((r) => (
           <Line key={r} ch="/" meta={machineName(snap.machines, project.where[r])} onClick={() => push({ kind: 'files', projectId, repo: r })}>
             {r}
           </Line>

@@ -15,7 +15,7 @@
    automation:'De la sélection de la première automatisation au chargement de ses données et de sa fiche. Seuil de 2 s choisi pour ce test. Le geste pour fermer le menu est compté séparément.',
    sleep:'Recherche du texte anglais sur deux écrans. La proposition de test reste inactive.',
    models:'Les choix Opus et Sonnet doivent indiquer leur version. Aucune version précise n’est présumée disponible.',
-   projects:'L’application clone chalk et chalk-template depuis GitHub. Le test compare les révisions, vérifie les dossiers sans modification et leur regroupement à l’écran. La liste privée du compte et la synchronisation entre machines restent à vérifier.',
+   projects:'L’application clone chalk et chalk-template depuis GitHub. Le test compare les révisions, vérifie les dossiers sans modification et leur regroupement avant et après épinglage, jusque dans les fichiers. La liste privée du compte et la synchronisation entre machines restent à vérifier.',
    requests:'Un nouvel agent Opus examine la liste et, si possible, une demande ouverte. Il doit comprendre ce qui attend une action.',
    working:'Chaque étoile doit correspondre à une ligne de session en cours. Les étoiles des titres de projets répètent une activité déjà comptée. Le test vérifie les étoiles dessinées, le nombre annoncé au lecteur d’écran et le compteur de la machine. Le cas hors ligne rejoue le traitement du serveur sans déconnecter de machine réelle.',
    feed:'Un agent examine le fil avant et après une tâche impossible. Codex confirme que la facture demandée manque. Le test vérifie si For you range cette réponse parmi les résultats. Le texte peut expliquer l’échec même si le classement est faux.'
@@ -28,12 +28,12 @@
    automation:['Le nouvel aperçu était déjà livré. Sur next, la fermeture automatique du menu concerne uniquement Connections.','905a6465','3450fe0a'],
    sleep:['Déjà livré. Le changement du déclencheur conserve les horaires de secours. La mention reste dans le texte de la proposition.','cdb263ef','8dccbdb0'],
    models:['Déjà livré. Le sélecteur propose des familles. Le changement sur next permet de préparer un autre moteur, sans ajouter les numéros de version.','af01dc84','b084260a'],
-   projects:['Le regroupement était déjà livré. Aucun défaut reproduit avec ces dépôts publics. Sur next, deux correctifs concernent la restauration et les copies sur une machine de secours. Le cas privé reste ouvert.','43707202','a658ad51','121c146f'],
+   projects:['Le premier contrôle se limitait au regroupement avant épinglage. Il ne vérifiait pas les dossiers accessibles ensuite. Sur next, deux correctifs concernent la restauration et les copies sur une machine de secours. Le cas privé reste ouvert.','43707202','a658ad51','121c146f'],
    requests:['La première simplification était livrée. Seul next recalcule les états selon les dernières preuves. Pourtant, sur les deux captures, la copie terminée figure encore sous « About to start ».','3d0ea0a7','bb0c401a'],
    working:['Le compteur lit toutes les sessions en cours non archivées. Le menu sélectionne d’abord les projets à afficher. Depuis le 27 novembre, il écarte aussi une session sans dépôt tant qu’elle a moins de deux messages. Sur next, un projet actif reste visible même désépinglé. Rien ne permet d’identifier la session manquante lors du signalement initial.','7fec1a2a','e88ba794','61f6fd71','64507246','6d96414d','0d4d705d'],
    feed:['Corrigé sur next pour la facture, pas encore livré. Le premier changement écarte explicitement cette tentative du fil. Le second affine le tri des échecs. Les questions prennent toujours la place du résultat.','0b4697a9','ed24dc5f']
  }
- const caption={access:'Code',reply:'Claude',codexreply:'Codex',claudetimeout:'Attente Claude',codextimeout:'Attente Codex',automation:'Fiche',covered:'Menu ouvert',sleep:'Proposition',models:'Modèles',projects:'Projets',requests:'Liste',expanded:'Détail',clutter:'Fil',invoice:'Classement',missing:'Échec',feed:'Carte',session:'Session'}
+ const caption={access:'Code',reply:'Claude',codexreply:'Codex',claudetimeout:'Attente Claude',codextimeout:'Attente Codex',automation:'Fiche',covered:'Menu ouvert',sleep:'Proposition',models:'Modèles',projects:'Projets',pinnedproject:'Après épinglage',projectfiles:'Dossiers du projet',requests:'Liste',expanded:'Détail',clutter:'Fil',invoice:'Classement',missing:'Échec',feed:'Carte',session:'Session'}
  const workLabels={young:'Au démarrage, sans dépôt',loose:'Puis, dès deux messages',unpinned:'Projet désépinglé',finished:'Session qui vient de finir',offline:'Machine hors ligne'}
  function workTable(detail,k,work){
    const source=data[k]

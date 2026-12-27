@@ -298,7 +298,7 @@ export const api = {
   push: () => call<{ enabled: boolean; publicKey: string; devices: number }>('GET', '/api/push'),
   pushSubscribe: (sub: PushSubscriptionJSON) => call<{ ok: true; devices: number }>('POST', '/api/push/subscribe', sub),
   pushTest: () => call<{ ok: true }>('POST', '/api/push/test', {}),
-  repos: (machine: string) => call<{ repos: string[] }>('GET', `/api/repos?machine=${enc(machine)}`),
+  repos: (machine: string) => call<{ repos: string[]; mothers?: { id: string; name: string; repos: string[] }[] }>('GET', `/api/repos?machine=${enc(machine)}`),
   files: (repo: string, machine: string) => call<{ files: string[] }>('GET', `/api/repos/${enc(repo)}/files?machine=${enc(machine)}`),
   explain: (body: ExplainRequest) => call<ExplainReply>('POST', '/api/explain', body),
   /** Side talks (server/side-talks.ts): weevboss again, beside its main thread. */

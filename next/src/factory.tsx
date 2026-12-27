@@ -199,7 +199,7 @@ const familyOf = (name: string) => (name.split(/[-_.]/)[0] || name).toLowerCase(
 export const storageRepo = (r: { name: string; description?: string }) => /^weevbook-/.test(r.name) || r.description === 'Encrypted copy kept by weevils'
 /** One row per product, the most recently active first: what weevils knows (projects, those switched off) and the
  *  person's GitHub repos, grouped by their product name, never weevils' own storage. */
-export function productGroups(snap: Snapshot, rows: Row[], github: { name: string; pushedAt: number; description?: string }[]): ProductRow[] {
+export function productGroups(snap: Snapshot, rows: Row[], github: { name: string; pushedAt: number; description?: string }[], local: Mother[] = []): ProductRow[] {
   const by = new Map<string, ProductRow>()
   const add = (fam: string, base: Omit<ProductRow, 'parts' | 'at' | 'self'> | null, repos: string[], at: number, self = false) => {
     const g = by.get(fam) ?? { id: fam, name: fam, repos: [], project: null, parts: [], at: 0, self: false }
@@ -213,6 +213,11 @@ export function productGroups(snap: Snapshot, rows: Row[], github: { name: strin
   if (self) add(familyOf(self.repos[0] ?? self.id), { id: self.id, name: self.name, repos: [], project: self }, self.repos, self.lastActivityAt ?? 0, true)
   for (const r of rows) add(familyOf(r.id), r, r.repos, r.project?.lastActivityAt ?? 0)
   for (const g of github) if (!storageRepo(g)) add(familyOf(g.name), null, [g.name], g.pushedAt)
+  // The snapshot only lists folders with activity or a pin. Merge their siblings before excluding known families from Add.
+  for (const m of local) {
+    const group = by.get(m.id)
+    if (group && !group.self) add(m.id, null, m.repos, 0)
+  }
   return [...by.values()].filter((g) => g.repos.length || g.project).map((g) => {
     // The mother first (the repo named after the product), so a switch pins it; the others are its parts.
     const mother = g.repos.find((r) => r.toLowerCase() === familyOf(r) && familyOf(r) === g.id) ?? g.repos[0]
@@ -616,10 +621,15 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
     if (!pOpen) return
     void call<{ repos: { name: string; pushedAt: number; description?: string }[] }>('GET', '/api/github/repos').then((r) => setGithub(r.repos), () => setGithub([]))
   }, [pOpen])
+  const showProjects = pOpen && (only ? only === 'projects' : open)
   useEffect(() => {
-    if (!more || !here) return
-    void call<{ repos: string[]; mothers?: Mother[] }>('GET', `/api/repos?machine=${encodeURIComponent(here)}`).then((r) => setMothers(r.mothers ?? mothersOf(r.repos)), () => setMothers([]))
-  }, [more, here])
+    if (!showProjects || !here) return
+    let cancelled = false
+    void api.repos(here).then((r) => {
+      if (!cancelled) setMothers(r.mothers ?? mothersOf(r.repos))
+    }, () => { if (!cancelled) setMothers([]) })
+    return () => { cancelled = true }
+  }, [showProjects, more, here])
 
   const workingRows = sidebarWork(snap)
   const busyOn = (id: string) => workingOn(snap, id, workingRows)
@@ -654,7 +664,7 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
   const known = new Set([...rows, ...snap.projects].flatMap((r) => [r.id, ...r.repos]))
   // One row per product, the most recently active first: what weevils knows and the person's GitHub repos, each
   // product's other repos folded inside it. Those it knows always listed, the rest behind « + » with this machine's folders.
-  const groups = productGroups(snap, rows, github ?? [])
+  const groups = productGroups(snap, rows, github ?? [], mothers ?? [])
   for (const g of groups) for (const r of g.repos) known.add(r)
   const [listed, overflow] = splitProducts(snap, groups)
   const others: ProductRow[] = [...overflow, ...(mothers ?? []).filter((m) => !known.has(m.id) && !m.repos.some((r) => known.has(r)) && !storageRepo({ name: m.id })).map((m) => ({ id: m.id, name: m.name, repos: m.repos, project: null, parts: m.repos.filter((r) => r !== m.id), at: 0, self: false }))]
@@ -826,7 +836,7 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
         </button>
         {r.self ? <span className="nx-fx-room-pin" aria-hidden /> : <Pin on={on} name={r.name} className="ch nx-fx-row-pin" onToggle={(v2) => showProject(r, v2)} />}
         <div className="chars">
-          <button className="ch" aria-label={`Files of ${r.name}`} onClick={() => page({ kind: 'files', projectId: r.id, ...(r.project ? {} : { repo: r.repos[0] ?? r.id }) })}>
+          <button className="ch" aria-label={`Files of ${r.name}`} onClick={() => page({ kind: 'files', projectId: r.id, folders: mothers?.find((m) => m.id === r.id && !r.self)?.repos ?? (r.project ? undefined : r.repos) })}>
             <Icon name="slash" />
           </button>
           <button className="ch" aria-label={`Open ${r.name}`} onClick={openPage}>

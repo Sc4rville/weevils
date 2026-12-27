@@ -69,7 +69,7 @@ export type Page =
   | { kind: 'models'; id: string }
   | { kind: 'session'; id: string }
   | { kind: 'archived' }
-  | { kind: 'files'; projectId: string; repo?: string; dir?: string }
+  | { kind: 'files'; projectId: string; folders?: string[]; repo?: string; dir?: string }
   | { kind: 'file'; projectId: string; repo: string; path: string; line?: number }
   /** The person's own setup, opened from their column « / » (server/own-files.ts): a plain page of what is theirs;
    *  `tech` (or a `dir`): the explorer of the technical files under it, behind its last quiet line. */

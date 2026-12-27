@@ -2,6 +2,9 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-100 · 2026-12-27 · Keep the whole local project visible after pinning
+- Join local folders to known products before filtering Add. The journey opens Files on phone and desktop and checks the second repository still has its README after pinning the first. T-3, r1560.
+
 ## D-99 · 2026-12-27 · Give each phone scene space for the title and supporting artwork
 - The moving menu and session used the status bar area. Both now start below it. On narrow screens the laptop and figure move above the phone. The voice scene clears the header and keeps its labels legible. T-3, r1566.
 

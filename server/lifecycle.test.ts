@@ -17,6 +17,8 @@ const mux = vi.hoisted(() => ({
   listWv: vi.fn(async () => [] as unknown[]),
   setOpt: vi.fn(async (..._args: unknown[]) => {}),
 }))
+const login = vi.hoisted(() => vi.fn(async (_tool: Tool) => true))
+vi.mock('./session-login.ts', async (orig) => ({ ...(await orig<typeof import('./session-login.ts')>()), signedInHere: login }))
 vi.mock('./mux.ts', async (orig) => ({ ...(await orig<typeof import('./mux.ts')>()), ...mux }))
 vi.mock('./voicepipe.ts', () => ({ keepWarm() {}, warmCues() {} }))
 // weevboss's reading of a turn's questions (server/session-questions.ts): the model keeps the last line of the agent's
@@ -84,6 +86,7 @@ const pane = (over: Partial<(typeof w.panes)[number]> = {}) => ({ name: PANE, to
 const one = (id = 's1'): Session | undefined => w.sessions(Date.now()).find((s) => s.id === id)
 
 beforeEach(() => {
+  login.mockReset().mockResolvedValue(true)
   vi.useFakeTimers({ now: NOW })
   for (const f of Object.values(mux)) f.mockReset()
   mux.capture.mockResolvedValue('')
@@ -103,11 +106,50 @@ afterEach(() => {
 describe('statut', () => {
   it('L1 pane lancée sans transcript : « démarrage… », puis terminée après 30 min ; un dialogue → à toi', () => {
     w.panes = [pane({ sessionId: 'p1', createdAt: NOW - 10_000 })]
-    expect(one('p1')).toMatchObject({ status: 'working', lastMessage: tr(CO).starting, controllable: true, live: true, hasScreen: true, origin: 'weevils' })
+    expect(one('p1')).toMatchObject({ status: 'idle', turnWorking: false, workStartedAt: null, lastMessage: tr(CO).starting, controllable: true, live: true, hasScreen: true, origin: 'weevils' })
     w.panes = [pane({ sessionId: undefined, createdAt: NOW - 31 * MIN })]
     expect(one(PANE)).toMatchObject({ status: 'done', lastMessage: undefined })
     w.panes = [pane({ sessionId: 'p1', screenAttention: 'Do you want to proceed?' })]
     expect(one('p1')).toMatchObject({ status: 'needs_user', attention: 'Do you want to proceed?' })
+  })
+
+  it.each([
+    ['00-login-onboarding-not-signed-in', /signed in/i],
+    ['03-update-available-prompt-blocking-at-laun', /update/i],
+    ['05-trust-this-folder-git-repos-only', /trust/i],
+  ] as const)('shows a persistent Codex prompt instead of work: %s', async (file, words) => {
+    mux.listWv.mockResolvedValue([pane({ tool: 'codex', createdAt: NOW - 31_000 })])
+    mux.capture.mockResolvedValue(fs.readFileSync('test/fixtures/terminal/codex-' + file + '.txt', 'utf8'))
+    vi.spyOn(w as any, 'answerAuto').mockResolvedValue(undefined)
+    await (w as any).watchPanes()
+    expect(one()).toMatchObject({ status: 'needs_user', workStartedAt: null, turnWorking: false, attention: expect.stringMatching(words) })
+    expect(mux.killWv).not.toHaveBeenCalled()
+  })
+
+  it('an empty transcript is still starting, then explains the wait even without a screen change', async () => {
+    add(transcript({ tool: 'codex', messages: [] }))
+    mux.listWv.mockResolvedValue([pane({ tool: 'codex', createdAt: NOW - 29_000 })])
+    const row = () => w.snapshot().sessions.find(s => s.id === 's1')
+    await (w as any).watchPanes()
+    expect(row()).toMatchObject({ status: 'idle', startup: tr(CO).starting })
+    vi.setSystemTime(NOW + 2000)
+    await (w as any).watchPanes()
+    expect(row()).toMatchObject({ status: 'idle', startup: expect.stringMatching(/hasn.t started/) })
+    mux.capture.mockResolvedValue('• Working (1s • esc to interrupt)')
+    await (w as any).watchPanes()
+    expect(row()).toMatchObject({ status: 'working', turnWorking: true, startup: expect.stringMatching(/first reply/) })
+  })
+
+  it('rechecks the login on the launch host and never spawns a signed-out provider', async () => {
+    login.mockImplementation(async tool => tool === 'claude')
+    const input = { projectId: 'demo', tool: 'codex' as const, cwd, text: 'test' }
+    await w.create(input)
+    expect(mux.spawnWv.mock.calls[0][2]).toBe('claude')
+    expect(login.mock.calls).toEqual([['codex'], ['claude']])
+    login.mockResolvedValue(false)
+    await expect(w.create(input)).rejects.toMatchObject({ status: 409 })
+    await expect(w.createIn(cwd, 'Task', 'check')).rejects.toMatchObject({ status: 409 })
+    expect(mux.spawnWv).toHaveBeenCalledTimes(1)
   })
 
   it('L2 hooks reçus : UserPromptSubmit → working ; Stop → idle ; permission → needs_user ; « waiting for your input » → pas needs_user', () => {
@@ -377,7 +419,7 @@ describe('lancement et reprise', () => {
     const trusted = JSON.parse(fs.readFileSync(path.join(HOME, '.claude.json'), 'utf8'))
     expect(trusted.projects[cwd].hasTrustDialogAccepted).toBe(true)
     // La pane apparaît aussitôt, en démarrage.
-    expect(one(r.id)).toMatchObject({ status: 'working', lastMessage: tr(CO).starting })
+    expect(one(r.id)).toMatchObject({ status: 'idle', turnWorking: false, workStartedAt: null, lastMessage: tr(CO).starting })
   })
 
   it('L8a confiance : rien d’avance au démarrage (un repo cloné par un agent reste une question de Claude Code) ; au lancement, le dossier de la session seulement', async () => {

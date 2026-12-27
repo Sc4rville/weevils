@@ -1956,6 +1956,8 @@ export class Optimizers {
     if (!s) return now - Math.max(o.seenAt ?? o.startedAt ?? now, this.bootAt) > VANISH_MS ? end('failed', t.vanished) : false
     if (o.sessionId !== s.id) o.sessionId = s.id
     o.seenAt = now
+    // Still starting: keep its slot without recording a turn or treating the wait as an empty result.
+    if (s.live && s.status === 'idle' && s.startup) return false
     // Unattended, a question never blocks the run: after ASK_MS it goes to For you, and the agent carries on.
     if (s.status === 'needs_user' && !o.askedAt && now - (s.lastActivityAt || now) >= ASK_MS) return this.ask(o, s, now)
     if (s.status === 'working' || s.status === 'needs_user') {

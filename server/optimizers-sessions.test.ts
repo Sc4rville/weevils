@@ -17,6 +17,7 @@ const mux = vi.hoisted(() => ({
   listWv: vi.fn(async () => [] as unknown[]),
   setOpt: vi.fn(async (..._args: unknown[]) => {}),
 }))
+vi.mock('./session-login.ts', async (orig) => ({ ...(await orig<typeof import('./session-login.ts')>()), signedInHere: async () => true }))
 vi.mock('./mux.ts', async (orig) => ({ ...(await orig<typeof import('./mux.ts')>()), ...mux }))
 vi.mock('./voicepipe.ts', () => ({ keepWarm() {}, warmCues() {} }))
 vi.mock('./fast.ts', async (orig) => { const smart = vi.fn(); return { ...(await orig<typeof import('./fast.ts')>()), smart, claudeHaiku: (...a: any[]) => smart(...a), claudeAvailable: () => true, setCartesiaVoice() {} } })
@@ -107,7 +108,7 @@ describe('auto — the task sessions are real sessions of their project', () => 
 
     // Starting: the placeholder is in the repo's project, and the runner sees it.
     const seen = w.sessions(Date.now()).find((s) => s.id === sessionId)
-    expect(seen).toMatchObject({ projectId: 'myshop', repo: 'myshop', status: 'working' })
+    expect(seen).toMatchObject({ projectId: 'myshop', repo: 'myshop', status: 'idle', turnWorking: false, startup: expect.any(String) })
     o.tick(T0 + IDLE_MS + MIN)
     expect(o.list()[0]).toMatchObject({ state: 'running', sessionId })
 

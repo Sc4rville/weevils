@@ -2,6 +2,9 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-102 · 2026-12-27 · A terminal alone is not a working turn
+- Use a signed-in engine the person connected or offer sign-in. An open terminal alone cannot start the work timer. After 30 seconds the session names the prompt or explains the wait for output. T-3, Session startup.
+
 ## D-101 · 2026-12-27 · A session result stays readable before optional prompts
 - Keep reference numbers in short answers and distinguish idle from success. The journey checks the original line in view on both screens after a failed task, alongside the independent clutter review. T-3, r1561.
 

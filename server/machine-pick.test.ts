@@ -200,6 +200,7 @@ const mux = vi.hoisted(() => ({
   setOpt: vi.fn(async () => {}),
 }))
 const here = vi.hoisted(() => ({ cap: { cores: 4, load: 3.8, memMb: 6000, running: 0, waiting: 0, takes: true, idle: false } }))
+vi.mock('./session-login.ts', async (orig) => ({ ...(await orig<typeof import('./session-login.ts')>()), signedInHere: async () => true }))
 vi.mock('./mux.ts', async (orig) => ({ ...(await orig<typeof import('./mux.ts')>()), ...mux }))
 vi.mock('./voicepipe.ts', () => ({ keepWarm() {}, warmCues() {} }))
 vi.mock('./fast.ts', () => ({ setCartesiaVoice() {} }))

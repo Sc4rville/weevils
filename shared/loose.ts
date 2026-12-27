@@ -36,9 +36,10 @@ export function looseInSideBar(s: Session, now: number, current?: string | null)
   if (s.archived || THROWAWAY.test(s.cwd ?? '') || s.origin === 'automation-run') return false
   // A new conversation already has a star before its first answer. Only resting rows need history.
   if (s.status === 'working') return !s.offline
+  if ((s.startup || s.status === 'needs_user') && s.live && !s.offline) return true
   if (s.messageCount < 2) return false
   // Queued or blocked on a dialog only the person can answer (a permission, a choice).
-  if (s.queued > 0 || (s.status === 'needs_user' && s.live)) return true
+  if (s.queued > 0) return true
   if (s.id === current) return true
   const age = now - s.lastActivityAt
   // Over, but its turn left the person a question weevboss found open, or it was cut off.

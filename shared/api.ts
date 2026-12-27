@@ -189,6 +189,8 @@ export interface Session {
   /** Ce que la session fait en ce moment (dernier bloc), une phrase courte. Écrit par le renommeur. */
   now?: string
   status: SessionStatus
+  /** Before the first turn, or while waiting for its first output. Never raw terminal contents. */
+  startup?: string
   /** Ce qui t'attend (permission, question), quand status = needs_user. */
   attention?: string
   /** Stable notification event, independent of screen refreshes and background activity. */
@@ -364,6 +366,8 @@ export interface Machine {
   away?: MachineAway
   /** Claude Code on that machine, as its own weevilsd sees it (absent: not answering, or an older weevils there). */
   claude?: { installed: boolean; logged: boolean }
+  /** This machine's Codex login, independent of sessions it ran in the past. */
+  codex?: { installed: boolean; logged: boolean }
   /** Its weevils runs side talks beside its sessions (server/session-talks.ts); absent: an older one there. */
   talks?: boolean
 }

@@ -198,9 +198,10 @@ export function CalmConv({ id }: { id: string }) {
                 {err}
               </Notice>
             )}
-            {main || fresh || messages.length > 0 ? <Messages plain={!main} sessionId={main ? undefined : id} messages={messages} author={author} working={!!working} youNamed={main} older={older} /> : !failed && <WeevilLoading inline />}
+            {main || fresh || messages.length > 0 ? <Messages plain={!main} sessionId={main ? undefined : id} messages={messages} author={author} working={!!working} youNamed={main} older={older} /> : !failed && !s?.startup && <WeevilLoading inline />}
             {!main && failed && <ThreadTrouble shown={messages.length > 0} last={s?.lastMessage} />}
-            {working && <Working search={main ? snap.mainSearch : undefined} author={author} since={s?.workStartedAt} />}
+            {s?.startup && <div className="in meta" role="status">{s.startup}</div>}
+            {working && !s?.startup && <Working search={main ? snap.mainSearch : undefined} author={author} since={s?.workStartedAt} />}
             {question && <SessionQuestion session={question} onError={(e) => setErr(e || null)} />}
             {s?.status === 'interrupted' && <CutBand session={s} onError={(e) => setErr(e || null)} />}
             <div className="fill" />

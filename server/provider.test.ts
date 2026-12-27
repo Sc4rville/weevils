@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { HOME, CODEX_DIR } from './config.ts'
+import { signedInHere } from './session-login.ts'
 import { codexLogged, forgetCodexStatus, preferredTool, providerStatus, providerReady, refreshCodexStatus } from './provider.ts'
 import { forgetClaudeOauth } from './claude-credentials.ts'
 // A Mac, on this Linux host: while a test sets mac.keychain, Claude's login is checked as on a Mac (platform « darwin »,
@@ -98,11 +99,13 @@ it('Codex: connected only by Codex\'s own check, never by a key in the environme
  expect(codexLogged()).toBe(true)
  expect(await refreshCodexStatus()).toBe(false)
  expect(codexLogged()).toBe(false)
+ expect(await signedInHere('codex')).toBe(false)
  // Codex says yes.
  fs.writeFileSync(codex,'#!/bin/sh\necho "Logged in using ChatGPT"\n',{mode:0o700})
  fs.writeFileSync(auth,JSON.stringify({tokens:{access_token:'fixture2'}}))
  expect(await refreshCodexStatus()).toBe(true)
  expect(codexLogged()).toBe(true)
+ expect(await signedInHere('codex')).toBe(true)
  // Not installed: not connected, whatever the files say.
  fs.rmSync(codex); forgetCodexStatus()
  expect(await refreshCodexStatus()).toBe(false)

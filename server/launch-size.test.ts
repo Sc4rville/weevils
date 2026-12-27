@@ -21,6 +21,7 @@ const mux = vi.hoisted(() => ({
     await real.spawnWv!(...args)
   },
 }))
+vi.mock('./session-login.ts', async (orig) => ({ ...(await orig<typeof import('./session-login.ts')>()), signedInHere: async () => true }))
 vi.mock('./mux.ts', async (orig) => {
   const m = await orig<typeof import('./mux.ts')>()
   real.spawnWv = m.spawnWv as never

@@ -40,10 +40,11 @@ import { readQuotaContinuity } from './quota-continuity.ts'
 import { bossInput } from './boss-input.ts'
 import { relevantKnowledge } from './boss-context.ts'
 import { codexEntryId } from './boss-view.ts'
-import { codexRefused, preferredTool, providerReady, providerUnavailable } from './provider.ts'
+import { signedInHere, signedInThere } from './session-login.ts'
+import { codexRefused, preferredTool, providerReady, providerStatus, providerUnavailable } from './provider.ts'
 import { connectedEngines } from './engines-view.ts'
 import { allowedEngines, engineOn, readSwitches } from './ai-consent.ts'
-import { otherEngine } from '../shared/engines.ts'
+import { ENGINE_NAME, otherEngine } from '../shared/engines.ts'
 import { claudeRefused, refreshClaudeStatus } from './claude-credentials.ts'
 import { notificationText, notificationQuestion } from '../shared/notification-policy.ts'
 import { humanFeedText } from '../shared/feed-text.ts'
@@ -201,6 +202,9 @@ interface ManagedPane extends WvSession {
   screenAttention?: string
   screenDialog?: ScreenDialog
   screenWorking?: boolean
+  startupPrompt?: 'trust' | 'update'
+  /** Crossing 30 s must invalidate a cached snapshot even if every screen sample is identical. */
+  startupLate?: boolean
   screenQueued?: number
   /** Codex: the words of the follow-up messages its screen shows in its queue, in order. */
   screenQueuedTexts?: string[]
@@ -213,6 +217,7 @@ interface ManagedPane extends WvSession {
 
 /** How long an unchanged screen with no input box, no progress and no known dialog waits before it becomes a question. */
 const STUCK_AFTER_MS = 90_000
+const START_WAIT_MS = 30_000
 
 /** A question told from outside: the message that asked (the session's next one speaks for itself), and the plain
  *  sentence to show in its place; no text: settled. */
@@ -1139,6 +1144,7 @@ export class Weevils {
   private snap: Snapshot | null = null
   /** Claude Code here (installed, signed in): on this machine's line of the snapshot, so the main machine knows. */
   private claude = claudeHere()
+  private codex?: ReturnType<typeof providerStatus>
   private snapLang: Lang | null = null
   private persistTimer: NodeJS.Timeout | null = null
   private retitleSoon: NodeJS.Timeout | undefined
@@ -1285,14 +1291,16 @@ export class Weevils {
     setInterval(() => this.refreshH24(), 10_000)
     // Claude Code signed in (or installed) here meanwhile: the snapshot says it, the main machine hears it. Its first
     // answer as soon as it comes (a machine just plugged in is announced once it is known).
-    const claudeTick = () => {
+    const providerTick = () => {
       const c = claudeHere()
-      if (!!c === !!this.claude && c?.installed === this.claude?.installed && c?.logged === this.claude?.logged) return
+      const codex = providerStatus('codex')
+      if (codex.installed === this.codex?.installed && codex.logged === this.codex?.logged && !!c === !!this.claude && c?.installed === this.claude?.installed && c?.logged === this.claude?.logged) return
       this.claude = c
+      this.codex = codex
       this.bump()
     }
-    setInterval(claudeTick, 5000)
-    void refreshClaudeStatus().then(claudeTick)
+    setInterval(providerTick, 5000)
+    void refreshClaudeStatus().then(providerTick)
     // A question only the person can answer reaches weevboss's thread too, in plain words, with no model.
     if (this.blocking) setInterval(() => this.blockingTick(), 5000)
     // Les durées et états « périmés » évoluent avec le temps.
@@ -1353,7 +1361,7 @@ export class Weevils {
       entry.watched = !!s.watchOnly
       next.set(s.id, entry)
       if (s.archived || first || !prev || prev.status === s.status || watched) continue
-      const rested = (s.status === 'idle' || s.status === 'done') && !!s.lastMessage
+      const rested = !s.startup && (s.status === 'idle' || s.status === 'done') && !!s.lastMessage
       const ended = prev.status === 'working' && rested
       // Le flux « pour toi » retient chaque question et chaque fin de tour (un item par session : ni délai, ni seuil),
       // y compris une question réglée sans que le travail ait été vu reprendre.
@@ -1493,6 +1501,8 @@ export class Weevils {
       let screenAttention: string | undefined
       let dialog: ScreenDialog | undefined
       let screenWorking = false
+      let startupPrompt: ManagedPane['startupPrompt']
+      const startupLate = Date.now() - p.createdAt >= START_WAIT_MS
       let screenQueued = 0
       let screenQueuedTexts: string[] = []
       let screenHold: ManagedPane['screenHold']
@@ -1501,7 +1511,7 @@ export class Weevils {
         // Structured session: its state comes from Claude's own events (server/claude-pump.mjs), never from the screen.
         const st = pumpState(p.name)
         const q = st?.question
-        next.push({ ...p, sessionId: p.sessionId ?? st?.sessionId ?? prev?.sessionId, screenWorking: !!st?.working, screenQueued: st?.working ? st.queued ?? 0 : 0,
+        next.push({ ...p, startupLate, sessionId: p.sessionId ?? st?.sessionId ?? prev?.sessionId, screenWorking: !!st?.working, screenQueued: st?.working ? st.queued ?? 0 : 0,
           ...(q ? { screenAttention: q.question, screenDialog: { question: q.question, ...(q.detail ? { detail: q.detail } : {}), options: q.options, selected: -1 } } : {}) })
         continue
       }
@@ -1519,14 +1529,15 @@ export class Weevils {
         else if (state.kind === 'picker') void this.closePicker(p.name, screen)
         const hold = state.kind === 'hold' ? state.hold : state.kind === 'auto' ? state.hold : undefined
         if (hold) screenHold = { ...hold, since: prev?.screenHold?.text === hold.text ? prev.screenHold.since : Date.now() }
-        screenWorking = reading.working
+        if (state.kind === 'auto' && (state.name === 'trust' || state.name === 'update')) startupPrompt = state.name
+        screenWorking = reading.working && !hold && !startupPrompt
         screenQueued = reading.queued
         screenQueuedTexts = reading.queuedTexts
         if (state.kind !== 'question' && !reading.composer && !reading.working && screen.trim()) screenFallback = stuckChoices(screen)
       } catch {
         /* écran illisible un instant */
       }
-      next.push({ ...p, sessionId: p.sessionId ?? prev?.sessionId, screenAttention, screenDialog: dialog, screenWorking, screenQueued, ...(screenQueuedTexts.length ? { screenQueuedTexts } : {}), ...(screenHold ? { screenHold } : {}), ...(screenFallback ? { screenFallback } : {}) })
+      next.push({ ...p, startupLate, startupPrompt, sessionId: p.sessionId ?? prev?.sessionId, screenAttention, screenDialog: dialog, screenWorking, screenQueued, ...(screenQueuedTexts.length ? { screenQueuedTexts } : {}), ...(screenHold ? { screenHold } : {}), ...(screenFallback ? { screenFallback } : {}) })
     }
     for (const old of this.panes) {
       if (next.some((p) => p.name === old.name)) continue
@@ -1901,10 +1912,14 @@ export class Weevils {
     const observedDaemon = t.tool === 'codex' ? this.codexBridge.activityOf?.(t.id) : undefined
     // A cached runtime sample must not override a newer recorded turn transition.
     const daemon = observedDaemon && observedDaemon.at >= t.lastActivityAt ? observedDaemon : undefined
+    // Codex can open an empty transcript while still at a login screen.
+    if (pane && !t.messages.length && !hook && !daemon && t.phase !== 'working' && !t.codexEndedAt)
+      return this.placeholder(pane, now)
     let status: Session['status'] = 'idle'
     let attention: string | undefined
     if (!live || hook?.event === 'SessionEnd') status = 'done'
     else if (t.codexEndedAt && t.phase === 'idle' && t.codexEndedAt >= t.lastActivityAt) status = 'idle'
+    else if (pane?.screenHold?.reason === 'auth' || pane?.startupPrompt) status = 'idle'
     else if (daemon?.type === 'active' && !daemon.waiting) status = 'working'
     else if (daemon?.type === 'idle') status = 'idle'
     else if (pane?.screenAttention) {
@@ -1978,6 +1993,9 @@ export class Weevils {
       // En attendant l'activité réécrite : le dernier pas de l'agent (outil) plutôt que l'ancienne tâche.
       now: shortNow(presentation?.now || (turnWorking ? stepOf(t) : '')) || undefined,
       status,
+      ...(pane && !attention && !t.messages.some((m) => m.role === 'assistant' || m.role === 'event') &&
+        (pane.screenHold || pane.startupPrompt || (live && now - pane.createdAt >= START_WAIT_MS && !t.codexEndedAt))
+        ? { startup: this.startupLine(pane, now, turnWorking) } : {}),
       ...(noticeId ? { noticeId } : {}),
       attention: status === 'needs_user' ? attention : undefined,
       ...(status === 'needs_user' && pane?.screenDialog?.options.length ? { choices: pane.screenDialog.options, ...(pane.screenDialog.detail ? { attentionDetail: pane.screenDialog.detail } : {}), ...(pane.screenDialog.multi ? { multiChoice: pane.screenDialog.multi } : {}) } : {}),
@@ -2052,9 +2070,22 @@ export class Weevils {
     return best?.id
   }
 
-  /** Pane lancée par weevils dont le transcript n'existe pas encore. */
+  private startupLine(p: ManagedPane, now: number, working: boolean): string | undefined {
+    const t = tr(M)
+    if (p.screenHold) return p.screenHold.text
+    if (now - p.createdAt < START_WAIT_MS) return working ? undefined : t.starting
+    if (p.startupPrompt === 'trust') return t.waitingTrust(ENGINE_NAME[p.tool])
+    if (p.startupPrompt === 'update') return t.waitingUpdate(ENGINE_NAME[p.tool])
+    return working ? t.waitingOutput(ENGINE_NAME[p.tool]) : t.waitingStart(ENGINE_NAME[p.tool])
+  }
+
+  /** An open terminal alone is not evidence that the first turn started. */
   private placeholder(p: ManagedPane, now: number): Session {
     const where = place(p.cwd, PROJECT_ROOTS)
+    const working = !!p.screenWorking && !p.screenAttention && !p.screenHold && !p.startupPrompt
+    const status = p.screenAttention ? 'needs_user' : working ? 'working' : p.screenHold || (p.startupPrompt && now - p.createdAt >= START_WAIT_MS) ? 'needs_user' :
+      now - p.createdAt > DONE_AFTER_MS ? 'done' : 'idle'
+    const startup = p.screenAttention || status === 'done' ? undefined : this.startupLine(p, now, working)
     return {
       id: p.sessionId ?? p.name,
       sourceAccess: this.installationIdentity.access(p.cwd),
@@ -2063,13 +2094,15 @@ export class Weevils {
       machineId: MACHINE.id,
       tool: p.tool,
       title: p.title,
-      status: p.screenAttention ? 'needs_user' : now - p.createdAt > DONE_AFTER_MS ? 'done' : 'working',
-      attention: p.screenAttention,
+      status,
+      turnWorking: working,
+      startup,
+      attention: p.screenAttention ?? (status === 'needs_user' ? startup : undefined),
       ...(p.screenDialog ? { choices: p.screenDialog.options, ...(p.screenDialog.detail ? { attentionDetail: p.screenDialog.detail } : {}), ...(p.screenDialog.multi ? { multiChoice: p.screenDialog.multi } : {}) } : {}),
       cwd: p.cwd,
       openedAt: p.createdAt,
       lastActivityAt: p.createdAt,
-      workStartedAt: p.screenAttention || now - p.createdAt > DONE_AFTER_MS ? null : p.createdAt,
+      workStartedAt: working ? p.createdAt : null,
       origin: 'weevils',
       controllable: true,
       live: true,
@@ -2078,7 +2111,7 @@ export class Weevils {
       background: 0,
       messageCount: 0,
       queued: 0,
-      lastMessage: now - p.createdAt < 60_000 ? tr(M).starting : undefined,
+      lastMessage: startup,
       ...(p.tool === 'codex' && this.relay?.relayOf(p.sessionId, p.name) ? { relayOf: this.relay.relayOf(p.sessionId, p.name) } : {}),
     }
   }
@@ -2220,7 +2253,7 @@ export class Weevils {
       version: this.version,
       now,
       machines: [...new Map([
-        { ...MACHINE, online: true, ...(this.claude ? { claude: this.claude } : {}), talks: true },
+        { ...MACHINE, online: true, codex: this.codex, ...(this.claude ? { claude: this.claude } : {}), talks: true },
         // Une machine distante : seulement ce qui se calcule (nom, en ligne, son Claude Code), jamais sa description.
         // A leftover entry (Remote.ghost: never answered, the same computer under another name, silent for weeks) is not a
         // machine: never listed, never « offline ».
@@ -2621,13 +2654,19 @@ export class Weevils {
     const working = new Map<string, number>()
     for (const s of this.snapshot().sessions) if (s.status === 'working' && !s.offline) working.set(s.machineId, (working.get(s.machineId) ?? 0) + 1)
     const has = (r: Remote) => !repo || !!r.snap?.projects.some((p) => p.repos.includes(repo) && !!p.where?.[repo])
-    const runs = (r: Remote) => (tool === 'claude' ? r.snap?.machines[0]?.claude?.logged !== false : !!r.snap?.sessions.some((s) => s.tool === 'codex'))
+    const runs = (r: Remote) => signedInThere(r.snap, tool)
     const known = this.remotes.filter((r) => !r.ghost() && r.machineId() !== MACHINE.id && !this.machineOff(r.machineId()) && !this.machineOff(r.id))
     const hereRoot = repo ? this.repoRoot(repo) : undefined
     const hereOk = !this.machineOff(MACHINE.id) && (!repo || !!hereRoot)
     // The repo here has a remote origin: a free machine without it can clone it rather than leave it to a busy one.
     const origin = repo && hereRoot ? await originOf(path.join(hereRoot, repo)) : null
-    const remotes = known.filter((r) => !refused.has(r.id) && r.online && r.snap && runs(r) && (has(r) || !!origin))
+    const reachable = known.filter((r) => !refused.has(r.id) && r.online && r.snap && (has(r) || !!origin))
+    let remotes = reachable.filter(runs)
+    // Only the other machine has this repo. Keep the work there, even if it needs the other engine.
+    if (!hereOk && !remotes.length && reachable.length) {
+      remotes = reachable.filter((r) => engineOn(otherEngine(tool)) && signedInThere(r.snap, otherEngine(tool)))
+      if (!remotes.length) this.loginRequired(tool, reachable[0])
+    }
     if (!remotes.length) {
       // Nowhere else: here, unless its repo lives only on a machine that does not answer (the old route went there).
       const away = repo && !hereRoot ? known.find((r) => !r.online && (r.machineId() === home || r.id === home)) : undefined
@@ -3506,18 +3545,35 @@ export class Weevils {
 
   /** cwd: a folder of weevils' own (a page of the pages band, server/page-band.ts), set by the server only, never from a
    *  request; it must be inside the projects or weevils' data. */
+  private loginRequired(tool: Tool, remote?: Remote): never {
+    const target = remote?.snap?.machines[0] ?? MACHINE
+    const reason = tr(M).noSessionLogin(target.name || target.id)
+    // The existing one-tap remote sign-in flow is Claude's. Never open a local login for another computer.
+    const action = remote ? 'claude.' + target.id : tool
+    this.setup?.say(reason + ' ' + tr(M).sessionLogin(ENGINE_NAME[remote ? 'claude' : tool], action), true)
+    throw new OutboxError(409, reason)
+  }
+
+  private async sessionTool(wanted: Tool, remote?: Remote): Promise<Tool> {
+    for (const tool of [wanted, otherEngine(wanted)]) {
+      if (!engineOn(tool)) continue
+      if (remote ? signedInThere(remote.snap, tool) : await signedInHere(tool)) return tool
+    }
+    return this.loginRequired(wanted, remote)
+  }
+
   /**
    * A new agent session, started now. model / effort: a model the caller names (`weevils new --model`), always
    * honoured; ask: the request it serves (rN); parentSession: the agent that asked for it (a sub-agent).
    */
-  async create(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string; model?: string; effort?: string; ask?: string; parentSession?: string }): Promise<{ id: string; machine?: string; why?: string; model?: string; effort?: string }> {
+  async create(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string; model?: string; effort?: string; ask?: string; parentSession?: string }): Promise<{ id: string; tool?: Tool; machine?: string; why?: string; model?: string; effort?: string }> {
     const author = normalizeFrom(input.from)
     if (author && input.text) input = { ...input, text: signAs(author, input.text, input.sourceThreadId) }
     // Never an engine the person did not connect (server/ai-consent.ts) nor one switched off in Your factory: asked for
     // one (« claude » by habit, the CLI's default), the other one; neither: nothing starts.
     if (!engineOn(input.tool)) {
-      if (!engineOn(otherEngine(input.tool))) throw new OutboxError(409, providerUnavailable(input.tool))
-      input = { ...input, tool: otherEngine(input.tool) }
+      if (!engineOn(otherEngine(input.tool))) this.loginRequired(input.tool, input.machineId ? this.startOn(input.machineId) : undefined)
+      input = { ...input, tool: otherEngine(input.tool), model: undefined, effort: undefined }
     }
     const project = this.snapshot().projects.find((p) => p.id === input.projectId)
     if(project?.kind==='installation')throw new OutboxError(403,tr(M).installationReadOnly)
@@ -3530,10 +3586,10 @@ export class Weevils {
     return this.createAdmitted({ ...input, model, effort }, project, repoGuess)
   }
 
-  private async createAdmitted(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string; model?: string; effort?: string; ask?: string; parentSession?: string }, project: Project | undefined, repoGuess: string | undefined): Promise<{ id: string; machine?: string; why?: string; model?: string; effort?: string }> {
+  private async createAdmitted(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string; model?: string; effort?: string; ask?: string; parentSession?: string }, project: Project | undefined, repoGuess: string | undefined): Promise<{ id: string; tool?: Tool; machine?: string; why?: string; model?: string; effort?: string }> {
     // A machine asked (--on, the app) wins; a page band folder is here; otherwise the least busy machine that can run it.
     const refused = new Set<string>()
-    let on: { machine?: string; why?: string } = {}
+    let on: { tool?: Tool; machine?: string; why?: string } = {}
     for (;;) {
       const auto = !input.cwd && !input.machineId
       const placed = auto ? await this.placeSession(input.tool, repoGuess, project?.where[repoGuess ?? ''], refused) : undefined
@@ -3541,20 +3597,30 @@ export class Weevils {
       // Every machine saturated: it still starts now, on the least busy one (placed.why says so).
       on = placed && placed.many ? { machine: placed.name, why: placed.why } : {}
       if (!remote) break
+      const tool = await this.sessionTool(input.tool, remote)
       try {
         // The engines the person connected here go with it (server/ai-consent.ts takeFromMain): that machine is theirs,
         // linked to this one, and its own app never ran the onboarding that asks.
         const made = await remote.call<{ id: string }>('POST', '/api/sessions', {
-          ...input, from: undefined, repo: placed?.repo ?? repoGuess, machineId: remote.snap?.machines[0]?.id, connected: allowedEngines().filter(engineOn),
+          ...input, tool, ...(tool === input.tool ? {} : { model: undefined, effort: undefined }), from: undefined, repo: placed?.repo ?? repoGuess, machineId: remote.snap?.machines[0]?.id, connected: allowedEngines().filter(engineOn),
         })
-        return { ...made, ...on }
+        return { ...on, ...(tool !== input.tool ? { tool } : {}), ...made }
       } catch (error) {
         // A peer from before 2026-12-17 refuses an engine its own app never connected, signed in or not (the
         // connected list above is new to it): the next machine. Only this explicit pre-launch refusal: a lost reply
         // might mean a running session.
-        if (!auto || (error as { status?: number }).status !== 409 || (error as Error).message !== providerUnavailable(input.tool)) throw error
+        if ((error as { status?: number }).status !== 409) throw error
+        const target = remote.snap?.machines[0]
+        if (target && (error as Error).message === tr(M).noSessionLogin(target.name || target.id)) this.loginRequired(tool, remote)
+        if (!auto || (error as Error).message !== providerUnavailable(tool)) throw error
         refused.add(remote.id)
       }
+    }
+    // Recheck here, on the actual launch host, even for requests forwarded by another machine.
+    const tool = await this.sessionTool(input.tool)
+    if (tool !== input.tool) {
+      input = { ...input, tool, model: undefined, effort: undefined }
+      on = { ...on, tool }
     }
     // The model and effort named: Claude's own flags.
     const chosen = input.tool === 'claude' ? [...(isClaudeModel(input.model) ? ['--model', input.model] : []), ...(isEffort(input.effort) && CLAUDE_EFFORTS.includes(input.effort) ? ['--effort', input.effort] : [])] : []
@@ -6056,6 +6122,8 @@ export class Weevils {
    *  jail — deny list, bwrap, barriers, Codex's sandbox — holds the same either way). */
   async createIn(cwd: string, title: string, text: string, args: string[] = [], env: { set?: Record<string, string>; unset?: string[]; wrap?: string[]; unattended?: boolean; /** where a brief too long for the terminal goes in full: a folder the jailed session sees */ inbox?: string } = {}, tool: Tool = preferredTool(), sessionId?: string): Promise<{ id: string }> {
     this.assertSourceExecution(cwd)
+    // Automation arguments and sandbox settings are provider-specific. Do not silently swap those.
+    if (!engineOn(tool) || !await signedInHere(tool)) this.loginRequired(tool)
     if (tool === 'codex') {
       const un = (env.unset ?? []).filter((k) => /^[A-Za-z_]\w*$/.test(k)).flatMap((k) => ['-u', k])
       const st = Object.entries(env.set ?? {}).filter(([k]) => /^[A-Za-z_]\w*$/.test(k)).map(([k, v]) => `${k}=${v}`)

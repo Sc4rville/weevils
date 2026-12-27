@@ -25,7 +25,7 @@ const { OutboxError } = await import('./outbox.ts')
 const remote = (id: string, online: boolean, name = id) => ({
   id,
   online,
-  snap: online ? { machines: [{ id: name }], sessions: [], projects: [] } : null,
+  snap: online ? { machines: [{ id: name, claude: { installed: true, logged: true }, codex: { installed: true, logged: false } }], sessions: [], projects: [] } : null,
   machineId: () => name,
   ghost: () => false,
   offlineRows: () => [],
@@ -47,6 +47,27 @@ describe('a session started --on a machine', () => {
     expect(await w.create({ projectId: 'divers', tool: 'claude', text: 'hello', machineId: 'kusaila' })).toEqual({ id: 'on-kusaila' })
     expect(k.call).toHaveBeenCalledWith('POST', '/api/sessions', expect.objectContaining({ projectId: 'divers', machineId: 'kusaila', text: 'hello' }))
     expect(await w.create({ projectId: '', tool: 'claude', text: 'job', machineId: 'pc' })).toEqual({ id: 'on-laptop-1' })
+    expect(mux.spawnWv).not.toHaveBeenCalled()
+  })
+
+  it('uses the signed-in engine there even if the requested one has past sessions', async () => {
+    const box = remote('box', true)
+    box.snap!.sessions.push({ tool: 'codex' } as never)
+    w.remotes = [box] as any
+    await w.create({ projectId: '', tool: 'codex', effort: 'high', text: 'test', machineId: 'box' })
+    expect(box.call).toHaveBeenCalledWith('POST', '/api/sessions', expect.objectContaining({ machineId: 'box', tool: 'claude', effort: undefined }))
+    expect(mux.spawnWv).not.toHaveBeenCalled()
+  })
+
+  it('neither signed in: offers a sign-in on that machine without starting anything', async () => {
+    const box = remote('box', true)
+    box.snap!.machines[0].claude.logged = false
+    w.remotes = [box] as any
+    const say = vi.fn()
+    w.setup = { flags: () => undefined, messages: () => [], say } as never
+    await expect(w.create({ projectId: '', tool: 'codex', text: 'test', machineId: 'box' })).rejects.toMatchObject({ status: 409 })
+    expect(say).toHaveBeenCalledWith(expect.stringContaining('](/#do=claude.box)'), true)
+    expect(box.call).not.toHaveBeenCalled()
     expect(mux.spawnWv).not.toHaveBeenCalled()
   })
 

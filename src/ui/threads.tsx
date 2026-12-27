@@ -154,7 +154,8 @@ export function ThreadPage({ id, session }: { id: string; session?: Session }) {
       }
     >
       <div className="ask-thread session-thread thread-view" data-thread={id}>
-        {view && <Messages session plain messages={messages} author="" working={view.state === 'working'} />}
+        {view && <Messages session plain messages={messages} author="" working={!live?.startup && view.state === 'working'} />}
+        {live?.startup && <div className="in meta" role="status">{live.startup}</div>}
         {!view && !goneForGood && <WeevilLoading />}
       </div>
       {hold && (

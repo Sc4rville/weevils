@@ -37,8 +37,8 @@ export interface RunRow {
 }
 
 /** The line under a session's title: what waits for you, or what it is doing. A session at rest says nothing more. */
-export const sessionSub = (s: Pick<Session, 'status' | 'attention' | 'now'>): string | undefined =>
-  (s.status === 'needs_user' ? s.attention : s.status === 'working' ? s.now : undefined) || undefined
+export const sessionSub = (s: Pick<Session, 'status' | 'attention' | 'now' | 'startup'>): string | undefined =>
+  s.startup || (s.status === 'needs_user' ? s.attention : s.status === 'working' ? s.now : undefined) || undefined
 
 /** Bold: it works, it waits on you, or it wrote since you last opened it. */
 export const isBold = (r: Pick<SideRow, 'state' | 'unread'>): boolean => r.state === 'working' || r.state === 'needs_user' || r.unread

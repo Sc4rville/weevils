@@ -16,6 +16,7 @@
 
 ## T-3 · The new-user path, checked on a fresh install
 - **Waits on:** agent · since 2026-12-05
+- **27 December** · Use a signed-in engine the person connected or offer sign-in. An open terminal alone cannot start the work timer. After 30 seconds the session names the prompt or explains the wait for output. Session startup.
 - **27 December** · Keep reference numbers in short answers and distinguish idle from success. The journey checks the original line in view on both screens after a failed task, alongside the independent clutter review. r1561.
 - **27 December** · Join local folders to known products before filtering Add. The journey opens Files on phone and desktop and checks the second repository still has its README after pinning the first. r1560.
 - **27 December** · The moving menu and session used the status bar area. Both now start below it. On narrow screens the laptop and figure move above the phone. The voice scene clears the header and keeps its labels legible. r1566.

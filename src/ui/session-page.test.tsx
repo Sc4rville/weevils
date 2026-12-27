@@ -314,6 +314,14 @@ describe('session page: a sent message carries no delivery word', () => {
 })
 
 describe('session page header (r162)', () => {
+  it('shows the reason for a stalled start without claiming the agent is working', async () => {
+    const startup = 'Codex is waiting for a response to an update prompt.'
+    render(<PageView page={{ kind: 'session', id: 's1' }} />, [session({ tool: 'codex', status: 'needs_user', startup, turnWorking: false, messageCount: 0 })])
+    await flush()
+    expect(text(host.querySelector('.session-heading'))).toContain(startup)
+    expect(text(host)).not.toMatch(/is working|working ·/)
+  })
+
   it('one plain status line, no agent name, no « idle », no pill; the composer names no agent', async () => {
     render(<PageView page={{ kind: 'session', id: 's1' }} />, [session({ status: 'working', workStartedAt: NOW - 3 * MIN, now: 'QA pass on ad videos' })])
     await flush()

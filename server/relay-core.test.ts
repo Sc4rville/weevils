@@ -19,6 +19,7 @@ const mux = vi.hoisted(() => ({
   listWv: vi.fn(async () => [] as unknown[]),
   setOpt: vi.fn(async (..._args: unknown[]) => {}),
 }))
+vi.mock('./session-login.ts', async (orig) => ({ ...(await orig<typeof import('./session-login.ts')>()), signedInHere: async (tool: string) => tool === 'codex' }))
 vi.mock('./mux.ts', async (orig) => ({ ...(await orig<typeof import('./mux.ts')>()), ...mux }))
 vi.mock('./voicepipe.ts', () => ({ keepWarm() {}, warmCues() {} }))
 vi.mock('./fast.ts', () => ({ setCartesiaVoice() {} }))

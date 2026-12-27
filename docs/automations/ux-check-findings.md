@@ -2,11 +2,49 @@
 
 For agents only (the owner never gets this file as a page or a post: [ux-check.md](ux-check.md), « Who reads what »).
 The UX check automation keeps it up to date every run; whoever fixes one moves it to « Fixed » with the commit.
-Reference for every chat box: weevboss's box. Last revision tested: `next` at `d025c18b` (26 Dec 2026, run 19).
+Reference for every chat box: weevboss's box. Last revision tested: `next` at `adb407e6` (27 Dec 2026, run 20).
 Older raw notes, traces and screenshots: `../reports/ux-consistency/` beside the automation's worktree (never
 committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistencies-156a`.
 
 ## Open
+
+### F34 — a session's question sends a mis-tap at once in its thread; the same question in For you waits 3 s (medium)
+
+- **Where:** `src/ui/session-question.tsx` (the single-answer line: `choose` sends the key on the tap) against
+  `src/ui/choice-card.tsx` (`CHOICE_GRACE_MS`, used by the same question under its For you post, `foryou-answer.tsx`).
+  The thread page next uses (`src/ui/pages.tsx` `SessionPage`), a thread (`threads.tsx`) and the calm view all take
+  `SessionQuestion`.
+- **Steps (phone 390×844 and computer 1280×800, twice each, `question.mjs`):** the demo's « Load test » session waits
+  on « Yes, run it · Not now ». (A) For you → its post → tap « Yes, run it » → within a second tap « Not now ». (B) the
+  same session's thread → tap « Yes, run it » → try « Not now ».
+- **Expected:** b8bb25f6 (17 Dec) gave single answers a grace « so a mis-tap is no longer sent », and the changelog tells
+  the owner « When an agent asks you to choose … tap one (a short grace lets you change your mind) »; choice-card.tsx
+  says the answers are laid out « the same way wherever a question waits on the person ». The same question should
+  forgive the same mis-tap wherever it is answered.
+- **Actual:** (A) the pick changes, nothing goes for 3 s, then only `choice:2` (« Not now ») is sent at 3.9 s and the
+  post says « ✓ Not now ». (B) `choice:1` (« Yes, run it ») is sent 70–90 ms after the tap and the line leaves at once:
+  no way to change it, and nothing in the thread says which answer went. Here the mis-tap starts a 10-minute load test.
+- **Intentional part:** the look. A single-answer question in a thread is one plain line of links by the owner's rule
+  of 1 Dec (« ya pas besoin de ces gros blocs », d587adad), and b8bb25f6 kept it that way on purpose (only a question
+  whose answers combine became the card there). Not part of this finding.
+- **Recommended:** keep the line of links, give it the card's behaviour: the tapped answer is marked, goes after
+  `CHOICE_GRACE_MS`, another tap meanwhile changes it; once gone, the line says « ✓ <answer> » until the session moves
+  on, as the For you post does. Or, if the thread is meant to be instant, say so in choice-card.tsx and the changelog.
+- **Small extra, same card everywhere:** a refused answer (400) brings the card back with the pick cleared (the card
+  is unmounted while « sent » and mounted fresh), so the person picks again; a refused box keeps its words. Low.
+
+### F35 — the Voxel Vale theme dresses every chat box except a side talk's (low)
+
+- **Where:** `src/ui/dress.css` (a7605103, 26 Dec): the ground strip and the valley between the buttons are drawn for
+  `.nx-composer` and `.nx-stage .page-foot` only; a side talk's box (`.nx-talk-field`) gets only the quieter placeholder.
+- **Steps (phone and computer, twice, `vale.mjs`, `vale2.mjs`, theme voxelvale):** weevboss's box, a session's box, the
+  new-page and new-conversation boxes, then a side talk.
+- **Expected:** docs/themes.md « The valley fits between the composer's buttons »: every box to write in wears it, as
+  weevboss's does (the reference).
+- **Actual:** weevboss, session, new page and new conversation boxes show the turf strip and the valley with its weevil;
+  the side talk's box beside them is plain (no strip, no valley) on both sizes.
+- **Recommended:** add the side talk's box to the two dress rules (its row has the same « + … mic, send » shape), or
+  write in docs/themes.md that a side talk stays undressed. Look only; nothing behaves differently.
 
 ### F31 — the back sign (« your earlier message ») loses its place when the thread starts at the bottom (medium)
 
@@ -233,10 +271,22 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 ## Not covered yet (next rotation)
 
 The session's model line on real data (on the rig its model request answers `{}` and the picker throws on the missing
-`models`, so the page redraws with nothing open: a rig artefact, not a finding; check on real data). The held-back look of a message sent to a busy conversation (D-40) in every box; the For you reply box on a phone (the
-rig's demo still never reaches it); the machine and automation talks live; For you dismiss; closing a side talk on a
-phone; loading states of the automation overview; a saved chat opened in the app; the question card (one list, one Send); « Your setup » and « Open <repo> » from the side bar (on the rig
-both land on weevboss's screen with no page: check on real data before calling it a finding).
+`models`: a rig artefact, check on real data). The held-back look of a message sent to a busy conversation (D-40) in
+every box (needs the rig to serve `mainWaiting` and a session's waiting rows); the For you reply box on a phone; the
+machine and automation talks live; For you dismiss (no closable post in the rig's demo feed); loading states of the
+automation overview; a saved chat opened in the app; a decisions post's card (same ChoiceCard as F34's For you side,
+not on the rig); a question whose answers combine in a thread; « Your setup » and « Open <repo> » from the side bar
+(on the rig both land on weevboss's screen with no page: check on real data before calling it a finding); Voxel Vale
+on the machine box and the automation talk.
+
+Covered on 27 Dec (run 20): one product change since run 19, the Voxel Vale theme (a7605103), plus server and journey
+tests. Rotation: the question card, the same live question answered from its For you post and from its session's
+thread, phone and computer, twice each, sent and refused (`question.mjs`): F34. A refusal on either side keeps the
+question answerable and shows the machine's words (For you under the card, the thread in its strip: the place differs
+as in F2, not reopened). Voxel Vale on every box (`vale.mjs`, `vale2.mjs`; the rig needs the `demo_theme` cookie, the
+snapshot's theme wins over the device's): F35. The banner image of the demo's first post is broken on the rig (no
+media served): rig artefact. Code unchanged since run 19 in the boxes and screens of F31–F33, F27–F30, F11, F21, F23,
+F24, F13, F18, F2, F19, F20, F22, F25, F26: not re-run.
 
 Covered on 26 Dec (run 19): no product change since run 18 (one install test commit). Rotation: find in the thread,
 in a side talk and in a session, on a phone and a computer, twice each (`find.mjs`, `find-back.mjs`): magnifier,

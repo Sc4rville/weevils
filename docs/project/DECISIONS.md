@@ -2,6 +2,9 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-98 · 2026-12-27 · Count the conversations marked with working stars in the sidebar
+- The sidebar waited for two messages while the stars counted work immediately. The sky and machine totals now count working threads with a sidebar star, excluding offline sessions. T-3, r1563.
+
 ## D-97 · 2026-12-27 · Disclose access before installation and account reuse before Connect
 - Opening Connections with an AI selected must still wait for an explicit tap. A saved login can skip a second sign-in only after that choice. T-3, r1564.
 

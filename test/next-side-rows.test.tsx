@@ -25,6 +25,7 @@ vi.mock('../next/src/data.ts', async (orig) => {
 localStorage.setItem('weevils-language', 'en')
 const { MotionGlobalConfig } = await import('motion/react')
 MotionGlobalConfig.skipAnimations = true
+const { sidebarWork } = await import('../next/src/factory.tsx')
 const { ProjectGroup, LooseRows } = await import('../next/src/main.tsx')
 const { setLang } = await import('../src/i18n/index.ts')
 const { markSeen } = await import('../src/ui/seen.ts')
@@ -305,4 +306,17 @@ it('expanded history keeps order through transitions and new rows, collapse reco
   tap(more())
   expect(rows().map(r => look(r).title)).toEqual(['title of past-6', 'title of fresh', 'title of past-0'])
   expect(document.activeElement).toBe(more())
+})
+
+it('counts one star per working conversation from its first message, across the sidebar and machines', () => {
+  const live = (id: string, extra: Partial<Session> = {}) => s(id, 1, { status: 'working', messageCount: 1, ...extra })
+  const snap = { now: NOW, projects: [project], sessions: [
+    live('order'), live('copy', { thread: 'order' }), live('labels'),
+    live('loose', { projectId: 'divers' }), live('offline', { offline: true }),
+    live('archived', { archived: true }), live('page'), live('auto', { projectId: 'auto' }),
+    live('finished', { status: 'done' }),
+  ], pageBand: [{ session: 'page' }] } as unknown as Snapshot
+  act(() => root.render(<LooseRows snap={snap} current={null} open={() => {}} />))
+  expect(host.querySelectorAll('.nx-loose .spin.fluo')).toHaveLength(1)
+  expect(sidebarWork(snap).map(row => row.id)).toEqual(['order', 'labels', 'loose'])
 })

@@ -65,7 +65,7 @@ import { FOCUS_BOSS } from '../../src/ui/follow.ts'
 import { NextProjectPage } from './project.tsx'
 import { NextAutoConversation, NextAutoPage } from './auto.tsx'
 import { autoOrder, droppedNow, onOffNow, useAutoFlips } from './auto-state.ts'
-import { drawerOn, drawerPinned, FactorySection, looseSessions, NextMachinePage, pinnedCategories, pinnedProject, showDrawer, showProject, shownNow, useFlips } from './factory.tsx'
+import { drawerOn, drawerPinned, FactorySection, looseSessions, NextMachinePage, pinnedCategories, pinnedProject, showDrawer, showProject, shownNow, sidebarWork, useFlips } from './factory.tsx'
 import { PinMark } from './pin.tsx'
 import { TalkCtx, useTalk, useTalks } from '../../src/ui/auto-talk.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
@@ -1129,7 +1129,7 @@ function App() {
   if (auth === 'away') return <Away retry={authInfo.retry} />
   if (auth === 'checking' || !snap) return <main className="nx-center"><WeevilLoading inline kind="opening" /></main>
 
-  const stars = snap.sessions.filter((s) => !s.archived && working(s))
+  const stars = sidebarWork(snap)
     // In the order they started, so a new agent's star takes the next slot and the others stay put.
     .sort((a, b) => a.openedAt - b.openedAt || a.id.localeCompare(b.id)).map((s) => s.id)
   // Preview only: ?sky=200 adds stand-in stars to see how the sky holds many agents (never on by default).

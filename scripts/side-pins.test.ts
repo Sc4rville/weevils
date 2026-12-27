@@ -125,10 +125,16 @@ describe('a conversation started with no repo', () => {
     const main = fs.readFileSync(path.join(import.meta.dirname, '../next/src/main.tsx'), 'utf8')
     expect(main).toMatch(/!run\(s\) && looseInSideBar\(s, snap\.now, current\)/)
   })
-  it('never a test run, an automation run, an archived or an empty conversation', () => {
+  it('shows a live side quest from the first star, even before its first reply', () => {
+    for (const messageCount of [0, 1]) {
+      expect(looseInSideBar(c({ messageCount, status: 'working' }), NOW)).toBe(true)
+      expect(looseInSideBar(c({ messageCount, status: 'idle' }), NOW)).toBe(false)
+    }
+  })
+  it('never a test run, an automation run, an offline worker or an archived conversation', () => {
     expect(looseInSideBar(c({ cwd: '/tmp/warmtest', status: 'working' }), NOW)).toBe(false)
     expect(looseInSideBar(c({ origin: 'automation-run', status: 'working' }), NOW)).toBe(false)
-    expect(looseInSideBar(c({ messageCount: 1, status: 'working' }), NOW)).toBe(false)
+    expect(looseInSideBar(c({ offline: true, status: 'working' }), NOW)).toBe(false)
     expect(looseInSideBar(c({ archived: true, status: 'working' }), NOW)).toBe(false)
   })
 })

@@ -9,6 +9,8 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSPropert
 import type { BandPage, Optimizer, Project, Session, Snapshot } from '../../shared/api.ts'
 import type { InfraDetail } from '../../shared/infra.ts'
 import { drawerShown, FACTORY_ONLY, type Drawer } from '../../shared/drawers.ts'
+import { automationRun, looseInSideBar } from '../../shared/loose.ts'
+import { autoOfSession } from '../../src/ui/auto-model.ts'
 import { connectionKeys } from '../../shared/connections.ts'
 import { KEYS, type Brand, type FactoryIntel, type FactoryMachine, type FactoryView } from '../../shared/your-factory.ts'
 import { useT } from '../../src/i18n/index.ts'
@@ -322,8 +324,23 @@ function liveMachine(m: FactoryMachine, live: Snapshot['machines']): FactoryMach
   return { ...rest, online: l.online !== false, ...(l.online === false && l.away ? { away: l.away } : {}), ...(l.claude ? { claude: l.claude } : {}) }
 }
 
-/** Sessions at work on a machine now. */
-const workingOn = (snap: Snapshot, id: string) => snap.sessions.filter((s) => !s.archived && s.status === 'working' && (s.machineId ?? snap.machines[0]?.id) === id).length
+// Count the same star-bearing conversations as the compact rows. Pages and automations have their own indicators.
+export function sidebarWork(snap: Snapshot): Session[] {
+  const pages = new Set((snap.pageBand ?? []).map(p => p.session))
+  const run = automationRun(snap.optimizers)
+  const projects = new Set(snap.projects.map(p => p.id))
+  const rows = new Map<string, Session>()
+  for (const s of snap.sessions) {
+    if (s.archived || s.offline || s.status !== 'working' || pages.has(s.id) || autoOfSession(snap, s.id)) continue
+    if (s.projectId === 'divers') {
+      if (run(s) || !looseInSideBar(s, snap.now)) continue
+    } else if (s.projectId === 'auto' || !projects.has(s.projectId)) continue
+    const key = s.projectId + '/' + (s.thread || s.id)
+    if (!rows.has(key) || rows.get(key)!.lastActivityAt < s.lastActivityAt) rows.set(key, s)
+  }
+  return [...rows.values()]
+}
+const workingOn = (snap: Snapshot, id: string, rows = sidebarWork(snap)) => rows.filter(s => (s.machineId ?? snap.machines[0]?.id) === id).length
 
 /** Active: it answers (or is being plugged in) and is switched on. The rest folds behind one quiet line. */
 export const activeMachine = (m: FactoryMachine) => !m.off && (m.online || m.here || m.away?.why === 'joining')
@@ -604,7 +621,8 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
     void call<{ repos: string[]; mothers?: Mother[] }>('GET', `/api/repos?machine=${encodeURIComponent(here)}`).then((r) => setMothers(r.mothers ?? mothersOf(r.repos)), () => setMothers([]))
   }, [more, here])
 
-  const busyOn = (id: string) => workingOn(snap, id)
+  const workingRows = sidebarWork(snap)
+  const busyOn = (id: string) => workingOn(snap, id, workingRows)
   // Online and why not come from the live snapshot (pushed as they change): a machine switched on shows « connected »
   // within seconds, not at the factory's next read.
   const machines = (v?.machines ?? snap.machines.map((m): FactoryMachine => ({ id: m.id, name: m.name, kind: null, online: m.online !== false, off: !!m.off, here: m.id === here, load: null, level: 'ok' })))

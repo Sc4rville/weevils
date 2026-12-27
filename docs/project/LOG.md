@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-27 · A working conversation with no repository appears from its first star. r1563, T-3.
 - 2026-12-27 · The install step explains access before copying. Connections explains saved subscriptions before either AI is selected. r1564, T-3.
 - 2026-12-26 · Two more recurring checks record installation prompts and AI consent, and compare the site’s phone scenes at three widths with an Opus designer. D-96, T-3.
 

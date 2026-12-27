@@ -33,9 +33,12 @@ export function automationRun(optimizers: Optimizer[] | undefined): (s: Session)
 /** Whether a conversation started with no repo is in the side bar now (automation runs aside: automationRun). current: the one open on screen, kept while it
  *  is (a row never vanishes under the person's eyes). */
 export function looseInSideBar(s: Session, now: number, current?: string | null): boolean {
-  if (s.archived || THROWAWAY.test(s.cwd ?? '') || s.origin === 'automation-run' || s.messageCount < 2) return false
-  // At work, or blocked on a dialog only the person can answer (a permission, a choice).
-  if (s.status === 'working' || s.queued > 0 || (s.status === 'needs_user' && s.live)) return true
+  if (s.archived || THROWAWAY.test(s.cwd ?? '') || s.origin === 'automation-run') return false
+  // A new conversation already has a star before its first answer. Only resting rows need history.
+  if (s.status === 'working') return !s.offline
+  if (s.messageCount < 2) return false
+  // Queued or blocked on a dialog only the person can answer (a permission, a choice).
+  if (s.queued > 0 || (s.status === 'needs_user' && s.live)) return true
   if (s.id === current) return true
   const age = now - s.lastActivityAt
   // Over, but its turn left the person a question weevboss found open, or it was cut off.

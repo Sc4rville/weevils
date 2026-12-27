@@ -272,9 +272,9 @@ for a in "\$@"; do [ "\$prev" != --url ] || url=\$a; prev=\$a; done
 step() { printf '\n %s \n' "\$1"; sleep 0.4; }
 step 'the tools weevils needs'; echo '  · run by an AI agent'; echo '  ✓ git, curl, tmux 3.5a, jq, python3'
 step 'getting weevils'; echo "  ✓ \$PWD (abc1234 2026-11-13)"
-step 'your settings'; echo '  · name: Test'
-step 'getting it ready'
-step 'the background service'
+step 'saving the language and network settings for weevils'; echo '  · name: Test'
+step 'building the web app on this machine'
+step 'setting up weevils to run in the background for your phone'
 printf '\n starting weevils \n'
 if [ -n "\$url" ]; then mode=public; else mode=local url=http://localhost:4179; fi
 # The login link goes to a file of the user's alone, never to this log (~/weevils-install.log).

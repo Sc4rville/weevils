@@ -23,9 +23,9 @@ const { setLang } = await import('../i18n')
 let host: HTMLElement
 let root: Root
 const finish = vi.fn()
-const render = (first = false) => act(async () => {
+const render = (first = false, initial?: string) => act(async () => {
   const ctx = { theme: 'light', snap: { machines: [{ id: 'm', name: 'Studio', online: true }] }, back: finish } as unknown as AppCtx
-  root.render(<Ctx.Provider value={ctx}><ConnectionsPage finish={first ? finish : undefined} /></Ctx.Provider>)
+  root.render(<Ctx.Provider value={ctx}><ConnectionsPage initial={initial} finish={first ? finish : undefined} /></Ctx.Provider>)
 })
 const tap = (text: string) => act(async () => {
   const button = [...host.querySelectorAll('button')].find(x => x.textContent?.includes(text))
@@ -46,9 +46,18 @@ afterEach(() => { act(() => root.unmount()); host.remove(); setLang(null) })
 it('offers pairing and both engines before the first conversation, and allows skipping', async () => {
   await render(true)
   for (const text of ['Add a machine', 'Connect Claude', 'Connect Codex', 'Connect GitHub']) expect(host.textContent).toContain(text)
+  expect(host.textContent).toContain('reuses that account')
   await tap('Skip for now')
   expect(finish).toHaveBeenCalledOnce()
   expect(connect).not.toHaveBeenCalled()
+})
+
+it.each(['claude', 'codex'])('opening %s settings still requires a deliberate tap', async id => {
+  await render(false, id)
+  expect(host.textContent).toContain('subscription')
+  expect(connect).not.toHaveBeenCalled()
+  await tap(id === 'claude' ? 'Claude' : 'Codex')
+  expect(connect).toHaveBeenCalledWith({ id, action: 'connect' })
 })
 
 it('only a verified AI changes Skip to Continue', async () => {

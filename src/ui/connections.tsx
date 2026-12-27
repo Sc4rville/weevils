@@ -95,7 +95,7 @@ export function ConnectionsPage({ finish, initial }: { finish?: () => void; init
   }
   const started = useRef(false)
   useEffect(() => {
-    if (!initial || !items || started.current) return
+    if (!initial || initial === 'claude' || initial === 'codex' || !items || started.current) return
     const row = items.find(x => x.id === initial)
     if (row?.status === 'connecting' && row.action === 'check') return
     started.current = true
@@ -131,6 +131,8 @@ export function ConnectionsPage({ finish, initial }: { finish?: () => void; init
     {!items && !error && <WeevilLoading />}
     {items && <div className="connections">
       <div className="in label">{finish && !ready ? t.choose : t.ai}</div>
+      {items.some(x => (x.id === 'claude' || x.id === 'codex') && x.action === 'connect') &&
+        <div className="in meta">{t.consent}</div>}
       {row('claude')}{row('codex')}
       <div className="in label">{t.machines}</div>
       {snap.machines.map(m => {

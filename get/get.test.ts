@@ -110,7 +110,7 @@ describe('helpers', () => {
   it('reads the step titles from install.sh, both languages', () => {
     const t = stepTitles(config().installer)
     expect(t['getting weevils']).toBe('s_source')
-    expect(t['getting it ready']).toBe('s_build')
+    expect(t['building the web app on this machine']).toBe('s_build')
     expect(Object.values(t)).toContain('s_https')
     expect(Object.keys(t).some((k) => /é/.test(k))).toBe(true)
   })
@@ -1025,6 +1025,8 @@ describe('a Mac', () => {
     // « Other ways », with its setup code, which the page follows); the others and what it does wait in two folds;
     // Claude Code opens with it as a prompt that says what it is. Its install ends in its own terminal: said under it.
     const shown = (sc: Awaited<ReturnType<typeof firstScreen>>) => [...sc.app.querySelectorAll('.install > .cmd:not([hidden]) code')].map((c) => c.textContent)
+    expect(mac.app.querySelector('.hint')?.textContent).toContain('Claude Code')
+    expect(mac.app.querySelector('.hint')?.textContent).toContain('read and edit files')
     expect(shown(mac)).toEqual(['curl -fsSL https://get.example | sh'])
     expect(mac.app.querySelector('.fold .ways')?.textContent).toContain('If Node.js is already installednpx weevils abcdefghjk')
     expect(mac.app.querySelector('.install .wait')?.textContent).toBe('At the end, your phone’s link and its QR code show in the terminal, and weevils opens on this computer.')

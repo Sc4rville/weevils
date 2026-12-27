@@ -3,6 +3,7 @@ import { defineMessages } from './index'
 export default defineMessages({
   en: {
     title: 'Connections', settings: 'Settings', welcome: 'Welcome to weevils', skip: 'Skip for now', next: 'Continue',
+    consent: 'Connect lets weevils use the selected AI subscription. If you’re already signed in on this machine, it reuses that account without asking you to sign in again.',
     choose: 'Choose an AI to get started', ai: 'AI assistants', machines: 'Machines', other: 'Other connections',
     claude: 'Claude', codex: 'Codex', github: 'GitHub', machine: 'Add a machine', keys: 'API keys',
     connectTo: (name: string) => `Connect ${name}`, connect: 'Connect', retry: 'Try again', check: 'Check again', cancel: 'Cancel', connected: 'Connected',
@@ -20,6 +21,7 @@ export default defineMessages({
   },
   fr: {
     title: 'Connexions', settings: 'Réglages', welcome: 'Bienvenue sur weevils', skip: 'Plus tard', next: 'Continuer',
+    consent: 'Connecter autorise weevils à utiliser l’abonnement de l’IA choisie. Si tu as déjà ouvert une session sur cette machine, weevils réutilise ce compte sans te redemander de te connecter.',
     choose: 'Choisis une IA pour commencer', ai: 'Assistants IA', machines: 'Machines', other: 'Autres connexions',
     claude: 'Claude', codex: 'Codex', github: 'GitHub', machine: 'Ajouter une machine', keys: 'Clés API',
     connectTo: (name: string) => `Connecter ${name}`, connect: 'Connecter', retry: 'Réessayer', check: 'Revérifier', cancel: 'Annuler', connected: 'Connecté',

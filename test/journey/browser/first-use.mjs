@@ -15,7 +15,7 @@ export const galleries={
   newcomer:{phone:firstFrames.trust,desktop:firstFrames.trust},
   designer:{phone:['hero','voice','mockup'],desktop:['herotablet','voicetablet','mockuptablet','hero','voice','mockup']}
 }
-const known=['packages','install','tools','download','settings','prepare','service','start','open','link','brew','apple','password','sudo']
+const known=['packages','install','tools','download','preferences','build','background','settings','prepare','service','start','open','link','brew','apple','password','sudo']
 export function trustResult(raw,site,reader,has){
   const prompts=Array.isArray(raw.prompts)?raw.prompts.map(k=>known.includes(k)?k:'unknown'):[]
   const order=Object.keys(raw.taps??{}).filter(k=>tools.includes(k))

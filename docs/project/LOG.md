@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-27 · The install step explains access before copying. Connections explains saved subscriptions before either AI is selected. r1564, T-3.
 - 2026-12-26 · Two more recurring checks record installation prompts and AI consent, and compare the site’s phone scenes at three widths with an Opus designer. D-96, T-3.
 
 - 2026-12-26 · The ninth journey check compares rendered stars, the screen reader count and the machine total with the sidebar’s working rows. It includes a real side quest, project pin changes, completion and offline replay. D-96, T-3.

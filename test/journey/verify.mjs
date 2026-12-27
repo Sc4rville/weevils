@@ -175,6 +175,9 @@ const {prompts}=await import('./browser/trust.mjs')
 const clear={clear:true,why:'Le choix est explicite.'}
 test('a saved account, an early badge or an API fallback cannot substitute for a visible choice',()=>{
   const text='weevils · weevils is installed ✓ Open this link on this computer (it logs you in, keep it to yourself):\nhttps://example.test/#k=redacted'
+  const stagesText='… saving the language and network settings for weevils\n… building the web app on this machine\n… setting up weevils to run in the background for your phone'
+  assert.deepEqual(prompts(stagesText),['preferences','build','background'])
+  assert.deepEqual(prompts('… your settings\n… getting it ready\n… the background service'),['settings','prepare','service'])
   const inventory=prompts(text)
   assert.deepEqual(inventory,['open','link'])
   assert.deepEqual(prompts('Password for private account?'),['unknown'])

@@ -331,7 +331,7 @@ function SessionPage({ id }: { id: string }) {
       meta={
           <>
           {/* One plain line: the state in words a non-developer reads, and for how long it has worked. */}
-          <StatusChar s={s.status} /> {s.status === 'needs_user' ? tp.liveWaiting : s.status === 'idle' || s.status === 'done' ? tp.liveDone : st.label}
+          <StatusChar s={s.status} /> {s.status === 'needs_user' ? tp.liveWaiting : s.status === 'idle' ? tp.liveIdle : s.status === 'done' ? tp.liveDone : st.label}
           {s.status === 'working' && s.workStartedAt != null && <> · {durLong(now - s.workStartedAt)}</>}
           <SessionAgentMark session={s} onOpen={() => { setShowActions(true); setShowSettings(false) }} />
         </>

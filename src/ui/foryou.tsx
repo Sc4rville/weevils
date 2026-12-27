@@ -28,7 +28,7 @@ import { AnimatePresence, motion, useIsPresent, useReducedMotion, type PanInfo, 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import type { ForYouItem, ForYouMedia, ForYouPulse } from '../../shared/foryou.ts'
 import { useApp } from './app-context'
-import { spring, toAttachment, useAuthors, type Attachment } from './bits'
+import { Line, spring, toAttachment, useAuthors, type Attachment } from './bits'
 import { api } from '../api'
 import { pasteHandler, useDropTarget } from './file-drop'
 import { endVisit, itemSlot, itemWho, useForYou, type ForYouStore } from './foryou-store'
@@ -764,6 +764,14 @@ export function altsOf(items: ForYouItem[], colorOf: (i: ForYouItem) => string):
 }
 
 function Stream({ items }: { items: ForYouItem[] }) {
+  const t = useT(M)
+  const [expanded, setExpanded] = useState(false)
+  // Group only untouched onboarding questions. Active conversations and choices always stay in the stream.
+  const optional = items.some((i) => i.tone === 'result' && !i.outcome && !i.quiet)
+    ? items.filter((i) => i.talk?.kind === 'first' && i.talk.state === 'open' && !i.talk.opened && !i.talk.lines.length)
+    : []
+  const folded = new Set(expanded ? [] : optional.slice(1))
+  const visible = folded.size ? items.filter((i) => !folded.has(i)) : items
   const opening = useRef(true)
   useEffect(() => {
     // The first real batch can arrive after the loading scene. Keep its final height from the first paint.
@@ -772,12 +780,17 @@ function Stream({ items }: { items: ForYouItem[] }) {
   const { colors } = useApp()
   const authors = useAuthors()
   // A talk stands on the page's own ground (talks.css), whatever its project's colour: so does a post of weevboss's.
-  const alts = useMemo(() => altsOf(items, (i) => (i.talk ? 'var(--agent)' : String((itemSlot(i, colors, authors) as Record<string, unknown>)['--c'] ?? ''))), [items, colors, authors])
+  const alts = altsOf(visible, (i) => (i.talk ? 'var(--agent)' : String((itemSlot(i, colors, authors) as Record<string, unknown>)['--c'] ?? '')))
   return (
     <AnimatePresence>
-      {items.map((it, i) => (
-        <Slot key={it.id} item={it} index={i} alt={alts[i]} opening={opening.current} />
-      ))}
+      {visible.map((it, i) => {
+        if (it === optional[0] && !expanded) return (
+          <Line key="setup-questions" className="fy-setup" go={null} value={<Icon name="chevron" dir="down" />} onClick={() => setExpanded(true)}>
+            {t.setupQuestions(optional.length)}
+          </Line>
+        )
+        return <Slot key={it.id} item={it} index={i} alt={alts[i]} opening={opening.current} />
+      })}
     </AnimatePresence>
   )
 }

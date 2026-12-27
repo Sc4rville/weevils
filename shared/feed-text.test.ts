@@ -62,3 +62,10 @@ describe('humanFeedText: test runs and commands', () => {
     expect(t).not.toMatch(/tests passed|vitest|npm run|✓/)
   })
 })
+
+it('keeps reference numbers, compound identifiers and ordinary words while removing revisions', () => {
+  const fact = 'Stock-a47d6fc1 (receipt 12345678) is defaced.'
+  expect(humanFeedText(fact + ' (commit abcdefa)')).toBe(fact)
+  expect(humanFeedText('Ready (f405d38).')).toBe('Ready.')
+  expect(humanFeedText('Ready at 4c8a736.')).toBe('Ready at.')
+})

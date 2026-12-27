@@ -131,3 +131,24 @@ describe('junk filters', () => {
     expect(out[0].title).toBe('Built the new menu for the café, live on staging now.')
   })
 })
+
+it('shows a short original delivery when its summary loses a reference, without replacing warnings', () => {
+  const line = 'Parcel-A792 (order 70204569) has arrived.'
+  const result = it0({ kind: 'session', tone: 'result', body: 'Copied the receipt.\n\n' + line,
+    card: { head: 'Receipt copied', line: 'The parcel arrived.' } })
+  expect(postParts(result)).toEqual({ title: 'Receipt copied', text: line })
+  expect(postParts({ ...result, body: undefined, text: line }).text).toBe(line)
+  expect(postParts({ ...result, body: line + '\n\n**Done:** Both files match.', card: { head: 'Order 70204569 has arrived' } }))
+    .toEqual({ title: 'Done: Both files match', text: line })
+  expect(postParts({ ...result, fixStatus: 'unknown' }).text).toBe(result.card?.line)
+  expect(postParts({ ...result, body: 'Copied the receipt.\n\n' + 'x'.repeat(200) + line }).text).toBe(result.card?.line)
+})
+
+it('omits a subjectless automatic recap without suppressing a real installation warning', () => {
+  const card = { head: 'Availability in your app unconfirmed' }
+  const recap = it0({ id: 'd:summary', fixStatus: 'unknown', text: 'Delivery is live.', card })
+  expect(formatOf(recap)).toBeNull()
+  expect(formatOf({ ...recap, id: 'b:post' })).toBe('note')
+  expect(formatOf({ ...recap, card: { ...card, line: 'The new start screen' } })).toBe('note')
+  expect(formatOf({ ...recap, media })).toBe('visual')
+})

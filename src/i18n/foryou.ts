@@ -3,6 +3,7 @@ import { defineMessages } from './index'
 // src/ui/foryou.tsx, src/ui/foryou-store.ts: the « for you » stream next to weevboss (full-screen page, items, media viewer).
 export default defineMessages({
   fr: {
+    setupQuestions: (n: number) => n === 1 ? '1 question facultative' : `${n} questions facultatives`,
     work_requested: 'Demandé.',
     work_dispatching: 'Envoi…',
     work_uncertain: 'Pas sûr que ce soit arrivé.',
@@ -111,6 +112,7 @@ export default defineMessages({
     doneOvernight: 'faits pendant la nuit',
   },
   en: {
+    setupQuestions: (n: number) => n === 1 ? '1 optional setup question' : `${n} optional setup questions`,
     work_requested: 'Asked.',
     work_dispatching: 'Sending…',
     work_uncertain: 'Not sure it arrived.',

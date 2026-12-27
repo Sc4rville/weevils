@@ -137,7 +137,7 @@ test('measure independently, keep failed tasks distinct from successful copies, 
   const id='20261201T090000000Z'
   const dir=parent+'/'+id+'/release'
   fs.mkdirSync(dir,{recursive:true})
-  const data={load:2000,proposalSleep:false,defaultSleep:false,listed:true,pinned:true,folders:true,exact:true}
+  const data={load:2000,proposalSleep:false,defaultSleep:false,listed:true,pinned:true,folders:true,exact:true,visibleResult:true}
   const conviction={clear:true,why:'Le bouton explique le choix.'}
   const stats={phone:data,desktop:{...data},git:true,grouped:true,failedTask:true,mislabelled:false,detailOnly:true,
     access:conviction,requests:conviction,feedreview:conviction}
@@ -149,8 +149,16 @@ test('measure independently, keep failed tasks distinct from successful copies, 
   write('timings',{claude:1609,codex:5000})
   for(const view of views)for(const step of Object.values(frames).flat())
     fs.writeFileSync(dir+'/'+view+'-'+step+'.png',PNG.sync.write(new PNG({width:1,height:1})))
+  for(const view of views) write(view+'-fields',[true,true,true])
   const recurring=Object.entries(findings(dir)).filter(([k])=>!['trust','mockup'].includes(k))
   assert(recurring.every(([,c])=>c.ok===true))
+  write('desktop-fields',[true,false,true])
+  assert.equal(findings(dir).feed.ok,false)
+  write('desktop-fields',[true,true,true])
+  stats.phone.visibleResult=false
+  write('probes',stats)
+  assert.equal(findings(dir).feed.ok,false)
+  stats.phone.visibleResult=true
   for(const field of ['pinned','folders']){
     stats.phone[field]=false
     write('probes',stats)

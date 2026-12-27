@@ -225,7 +225,14 @@ export function arrange(items: ForYouItem[], _now: number): ForYouItem[] {
   const lead = ranked.filter((i) => leads(i, _now))
   const talks = lead.filter((i) => i.kind === 'talk')
   const open = lead.filter((i) => i.kind !== 'talk')
-  return [...items.filter((i) => i.kind === 'alert').sort(newest), ...talks, ...open, ...pace(ranked.filter((i) => !lead.includes(i)))]
+  const alerts = items.filter((i) => i.kind === 'alert').sort(newest)
+  const news = ranked.filter((i) => !lead.includes(i))
+  // Keep a fresh session answer ahead of optional invitations, even on a second look. Alerts and real decisions still lead.
+  const delivery = news.find((i) => (i.kind === 'session' || i.kind === 'media') && i.tone === 'result' &&
+    !i.quiet && !i.outcome && !i.settled && _now - i.at < LEAD_MS)
+  if (talks.length && delivery?.kind === 'session')
+    return [...alerts, ...open, delivery, ...talks, ...pace(news.filter((i) => i !== delivery))]
+  return [...alerts, ...talks, ...open, ...pace(news)]
 }
 
 /** How long a card that waits on the person may stay above the news (a talk not seen, a choice still open). */
@@ -2029,6 +2036,8 @@ export class ForYou {
         const titled = kept && !internalFeedUpdate(kept) ? titleWithoutPreamble(kept) : ''
         const source = i.body || i.text
         out.text = titled || headline(editorialFeedText(source)) || (untitledProse(source) ? tr(M).resultUntitled : i.text)
+        // A one-line delivery can be its own headline until the generated title arrives.
+        if (!out.body && titled && titled !== source) out.body = source
       }
       const cur = snap.sessions.find((s) => s.id === i.sessionId)
       if (cur?.archived) return null

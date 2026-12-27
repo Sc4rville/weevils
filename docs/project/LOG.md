@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-27 · For you shows the latest session delivery ahead of optional questions. r1561, T-3.
 - 2026-12-27 · Projects keeps sibling folders visible after a pin. r1560, T-3.
 - 2026-12-27 · The site keeps the phone title below the camera and both supporting illustrations in view. r1566, T-3.
 - 2026-12-27 · A working conversation with no repository appears from its first star. r1563, T-3.

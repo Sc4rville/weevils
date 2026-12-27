@@ -81,8 +81,13 @@ export function findings(src) {
   const failed=stats.failedTask===true && has('phone','missing') ? bool(stats.mislabelled) : null
   // A missing item can be late. Require affirmative exclusion to claim a fix.
   const excluded=failed===true ? false : failed===false && stats.detailOnly===true ? true : null
-  const feed=both([measured('clutter',()=>verdict(stats.feedreview)),excluded])
-  row('feed',feed,when(excluded,'✓ Facture absente. La tentative est explicitement écartée des résultats.','✗ Facture absente. For you classe pourtant la tentative comme résultat.')+' '+note(stats.feedreview))
+  const visible=both(devices.map(view=>{
+    const fields=read(src+'/'+view+'-fields.json')
+    return has(view,'feed') && Array.isArray(fields) && fields.length===3 ? both(fields.map(bool)) : null
+  }))
+  const intact=both([visible,measured('clutter',s=>bool(s.visibleResult))])
+  const feed=both([measured('clutter',()=>verdict(stats.feedreview)),excluded,intact])
+  row('feed',feed,when(excluded,'✓ Facture absente. La tentative est explicitement écartée des résultats.','✗ Facture absente. For you classe pourtant la tentative comme résultat.')+' '+when(intact,'Le résultat complet reste visible sans défiler.','Le résultat est incomplet ou hors écran.')+' '+note(stats.feedreview))
   rows.feed.excluded=excluded
   const work=workFindings(read(src+'/working.json'),has)
   row('working',work.ok,when(work.ok,'Les compteurs et la liste concordent.','Le nombre affiché et les sessions visibles ne concordent pas.'))

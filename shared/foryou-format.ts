@@ -71,6 +71,10 @@ export function formatOf(item: ForYouItem): ForYouFormat | null {
       // Automation lifecycle and proposals (started, wrapped up, « I have an idea »): bookkeeping, never a post.
       if (/^auto:/.test(id) && !hasVisual(item)) return null
       if (hasVisual(item)) return 'visual'
+      // A generated recap with no subject only repeats a generic installation warning. Keep the
+      // underlying result and every action, link or named status. Never promote the recap's raw claim.
+      if (id.startsWith('d:') && item.fixStatus === 'unknown' && !item.workstream && !item.title &&
+        !item.card?.line && !item.link && !item.actions?.length && !item.evidence) return null
       // A model digest may summarise; it never asks for a tap (only weevboss's own posts carry buttons).
       if (item.actions?.length && id.startsWith('b:')) return 'action'
       if (!item.text) return null
@@ -287,7 +291,21 @@ export function shortText(text: string, max = TEXT_MAX): string {
  *  conversation it comes from. */
 export function postParts(item: ForYouItem): { title: string; text: string } {
   const mask = (s: string | undefined) => (s ? maskSecrets(s) : s)
-  return rawParts({ ...item, title: mask(item.title), text: maskSecrets(item.text ?? ''), body: mask(item.body), lead: mask(item.lead) })
+  const safe = { ...item, title: mask(item.title), text: maskSecrets(item.text ?? ''), body: mask(item.body), lead: mask(item.lead) }
+  const parts = rawParts(safe)
+  // A paraphrase can lose the very reference the person asked for. Prefer a short original line when it adds a value.
+  if (safe.kind === 'session' && safe.tone === 'result' && !safe.lead && !safe.fixStatus && !safe.outcome && !safe.settled) {
+    const values = (line: string) => line.match(/[\p{L}\d_-]+/gu)?.filter((word) => /\d/.test(word)) ?? []
+    const shown = new Set(values(parts.title + ' ' + parts.text))
+    const lines = (safe.body || safe.text).replace(/```[\s\S]*?```/g, '').split(/\n+/).map(plainLine)
+    // When the source separates the outcome from the copied line, keep both. A generated
+    // heading can describe the contents instead and make a successful task look like a warning.
+    const done = lines.find((line) => /^(?:done|completed|fait|terminé)\s*[:.—-]\s+\S/i.test(line) && line.length <= TITLE_MAX)
+    const detail = lines.reverse().find((line) => line !== done && line.length <= TEXT_MAX && line.split(/\s+/).length >= 2 &&
+      values(line).some((value) => done || !shown.has(value)))
+    if (detail) return { title: done?.replace(/\.$/, '') ?? parts.title, text: detail }
+  }
+  return parts
 }
 
 function rawParts(item: ForYouItem): { title: string; text: string } {

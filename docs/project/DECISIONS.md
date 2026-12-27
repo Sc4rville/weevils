@@ -2,6 +2,9 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-101 · 2026-12-27 · A session result stays readable before optional prompts
+- Keep reference numbers in short answers and distinguish idle from success. The journey checks the original line in view on both screens after a failed task, alongside the independent clutter review. T-3, r1561.
+
 ## D-100 · 2026-12-27 · Keep the whole local project visible after pinning
 - Join local folders to known products before filtering Add. The journey opens Files on phone and desktop and checks the second repository still has its README after pinning the first. T-3, r1560.
 

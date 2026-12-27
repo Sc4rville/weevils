@@ -492,13 +492,13 @@ describe('routes', () => {
 })
 
 describe('For you', () => {
-  it('a talk not opened yet leads the stream (after alerts), and a dismissed card sets the talk aside', async () => {
+  it('an unopened talk follows alerts and the newest session result, and a dismissed card sets the talk aside', async () => {
     const items = arrange([
       { id: 'a', kind: 'session', tone: 'result', at: T0, who: 'session', text: 'x' },
       { id: 'talk:t1', kind: 'talk', tone: 'neutral', at: T0 - 3 * 3600_000, who: 'weevboss', text: 'y', live: true },
       { id: 'alert:x', kind: 'alert', tone: 'alert', at: T0 - 5, who: 'weevils', text: 'z', live: true },
     ], T0)
-    expect(items.map((i) => i.id)).toEqual(['alert:x', 'talk:t1', 'a'])
+    expect(items.map((i) => i.id)).toEqual(['alert:x', 'a', 'talk:t1'])
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'talks-fy-'))
     now = T0
     const talks = make()

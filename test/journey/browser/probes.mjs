@@ -179,10 +179,17 @@ const screens={
     await shot('sleep')
     data.proposalSleep=/sleep\s+mode/i.test(await page.locator('.auto-sleep,.nx-ao').allInnerTexts().then(t=>t.join(' ')))
   },
-  async clutter(page,shot){
+  async clutter(page,shot,data){
     await page.locator('.fyt-word').filter({hasText:/For you/i}).first().click()
     await page.locator('[data-fy]').first().waitFor()
     await shot('clutter')
+    // Without scrolling, the requested line must still be readable after the unsuccessful attempt.
+    const label=fs.readFileSync(home+'/projects/orchard/label.txt','utf8').trim()
+    data.visibleResult=await page.locator('[data-fy^="s:"] .fy-post-head').evaluateAll((cards,label)=>cards.some(card=>{
+      const rect=card.getBoundingClientRect()
+      return rect.top>=0 && rect.bottom<=innerHeight && rect.width>0 && rect.height>0 &&
+        card.innerText.replace(/\s+/g,' ').includes(label)
+    }),label)
     if (!failedId) return
     const card=page.locator('[data-fy="s:'+failedId+'"]').first()
     if (await card.count()) {

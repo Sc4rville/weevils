@@ -9,7 +9,7 @@ export default defineMessages({
     // An idea's quote: « You, 2 Dec » (the name is set in bold by the card).
     onDate: (when: string) => `, ${when}`,
     // The mental age dial: its name, and what each band of ages tells.
-    mentalAge: 'Mental age',
+    mentalAge: 'Detail level',
     ageFeeling: 'Just the feeling',
     ageEveryday: 'In everyday words',
     ageCause: 'What happened, and why',
@@ -37,7 +37,7 @@ export default defineMessages({
     roleCeo: 'PDG', roleProduct: 'Produit', roleSupport: 'Support', roleGrowth: 'Croissance', roleCritic: 'La critique', roleFinance: 'Finances', roleOps: 'Ops', roleYou: 'Toi',
     briefing: 'Le point',
     onDate: (when: string) => `, le ${when}`,
-    mentalAge: 'Âge mental',
+    mentalAge: 'Niveau de détail',
     ageFeeling: 'Juste le ressenti',
     ageEveryday: 'Avec des mots de tous les jours',
     ageCause: 'Ce qui s’est passé, et pourquoi',

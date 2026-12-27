@@ -18,9 +18,11 @@ export function humanFeedText(text: string): string {
     .replace(/```[\s\S]*?```/g, '')
     .replace(/^\s*(?:[a-f\d]{7,40}\s+)?(?:fix|feat|chore|refactor|test|docs|build|ci|perf|style)(?:\([^\n)]*\))?!?:[^\n]*$/gmi, '')
     .replace(/^\s*(?:diff --git|@@|\+\+\+ |--- |\$ |git (?:log|show|status|diff|commit)\b|at \S+\([^)]*:\d+)[^\n]*$/gm, '')
-    .replace(/\([^()\n]*(?:\bcommit\b|\b[a-f\d]{7,40}\b)[^()\n]*\)/gi, '')
+    // An order number in parentheses, a hyphenated product code or a word like "defaced" is not a revision.
+    .replace(/\([^()\n]*\bcommit\b[^()\n]*\)/gi, '')
+    .replace(/\(\s*(?=[a-f\d]*\d)(?=[a-f\d]*[a-f])[a-f\d]{7,40}\s*\)/gi, '')
     .replace(/\b[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\b/gi, '')
-    .replace(/\b(?=[a-f\d]{7,40}\b)(?=[a-f\d]*[a-f])[a-f\d]{7,40}\b/gi, '')
+    .replace(/(?<!-)\b(?=[a-f\d]*\d)(?=[a-f\d]*[a-f])[a-f\d]{7,40}\b(?!-)/gi, '')
     .replace(/(?<![\w:/])(?:(?:~|\.{1,2})\/(?:[\w.@~+-]+\/)*[\w.@~+-]+|\/(?:[\w.@~+-]+\/)+[\w.@~+-]+)/g, '')
     .replace(/\b(?:[\w.@+-]+\/)+[\w.@+-]+\.(?:tsx?|jsx?|mjs|cjs|json|ya?ml|md|sh|py|log|lock)\b/g, '')
     .replace(/\b(?!Node\.js\b)[\w-]+\.(?:tsx?|jsx?|mjs|cjs|json|ya?ml|md|sh|py|log|lock)\b/g, '')

@@ -1380,6 +1380,17 @@ describe('arrange', () => {
     expect(keepLive([news[0], band, news[1]], 20).map((i) => i.id)).toEqual(['n0', 'proposals', 'n1'])
   })
 
+  it('opens on the fresh session result before optional questions, keeping alerts and decisions in front', () => {
+    const talk = item('talk', { id: 'invite', live: true, talk: { id: 'invite' } as never })
+    const answer = item('session', { id: 'answer', tone: 'result', at: T0 - 4 * MIN, seen: true })
+    const choice = item('boss', { id: 'choice', decisions: [{ id: 'a', question: 'q', choices: [] }] })
+    const alert = item('alert', { id: 'alert' })
+    const order = (result: ForYouItem) => arrange([talk, result, choice, alert], T0).map((i) => i.id)
+    expect(order(answer)).toEqual(['alert', 'choice', 'answer', 'invite'])
+    expect(order({ ...answer, quiet: true }).at(-1)).toBe('answer')
+    expect(order({ ...answer, at: T0 - 14 * HOUR }).at(-1)).toBe('answer')
+  })
+
   it('only what waits on the person leads, and only while recent: For you opens on the newest results (7 Dec)', () => {
     // The morning it went wrong: three talks (opened hours before) and a choice held the top, the fresh posts sank below.
     const talk = (id: string, at: number, opened: boolean) => item('talk', { id, at, live: true, talk: { id, headline: id, opened } as never })

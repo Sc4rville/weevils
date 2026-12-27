@@ -16,6 +16,7 @@
 
 ## T-3 · The new-user path, checked on a fresh install
 - **Waits on:** agent · since 2026-12-05
+- **27 December** · Keep reference numbers in short answers and distinguish idle from success. The journey checks the original line in view on both screens after a failed task, alongside the independent clutter review. r1561.
 - **27 December** · Join local folders to known products before filtering Add. The journey opens Files on phone and desktop and checks the second repository still has its README after pinning the first. r1560.
 - **27 December** · The moving menu and session used the status bar area. Both now start below it. On narrow screens the laptop and figure move above the phone. The voice scene clears the header and keeps its labels legible. r1566.
 - **27 December** · The sidebar waited for two messages while the stars counted work immediately. The sky and machine totals now count working threads with a sidebar star, excluding offline sessions. r1563.

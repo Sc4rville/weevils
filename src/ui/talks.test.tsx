@@ -161,7 +161,7 @@ describe('in the stream', () => {
     expect(c.querySelector('.tk-hit, [aria-haspopup="dialog"]')).toBeNull()
     expect(c.querySelector('.tk-kicker')?.textContent).toBe('Product · shop-app')
     expect(c.querySelector<HTMLTextAreaElement>('.tk-field textarea')?.getAttribute('aria-label')).toBe('Write to the team')
-    expect(c.querySelector('.tk-age')?.textContent).toBe('Mental age5')
+    expect(c.querySelector('.tk-age')?.textContent).toBe('Detail level5')
     expect(c.querySelector('.tk-age')?.getAttribute('aria-expanded')).toBe('false')
     expect(texts('.tk-aside button', c)).toEqual(['Not now'])
     // No thread yet: nothing is drawn for it.
@@ -569,7 +569,7 @@ describe('mental age', () => {
     tap('t-news')
     const input = dial('t-news')!
     expect([input.min, input.max, input.step, input.value]).toEqual(['1', '14', '1', '5'])
-    expect(input.getAttribute('aria-label')).toBe('Mental age')
+    expect(input.getAttribute('aria-label')).toBe('Detail level')
     expect(input.getAttribute('aria-valuetext')).toBe('5: In everyday words')
     expect(card().querySelector('.tk-age')?.getAttribute('aria-expanded')).toBe('true')
     expect(card().querySelector('.tk-age')?.getAttribute('aria-controls')).toBe(card().querySelector('.tk-dial')?.id)
@@ -578,7 +578,7 @@ describe('mental age', () => {
     expect(card().querySelector('.tk-dial-say')?.textContent).toBe('In everyday words')
     // Opening it warms the model that will tell the talk again.
     expect(srv.calls).toContain('warm t-news')
-    // Escape folds it back, the focus on « Mental age ».
+    // Escape folds it back, the focus on « Detail level ».
     act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
     expect(dial('t-news')).toBeNull()
     expect(document.activeElement).toBe(card().querySelector('.tk-age'))
@@ -626,7 +626,7 @@ describe('mental age', () => {
     act(() => { input.dispatchEvent(new Event('pointerup', { bubbles: true })) })
     await flush()
     expect(srv.calls.filter((c) => c.startsWith('age'))).toHaveLength(2)
-    // It folds back a moment after the choice, and the keyboard's focus goes back to « Mental age », never lost.
+    // It folds back a moment after the choice, and the keyboard's focus goes back to « Detail level », never lost.
     expect(dial('t-news')).not.toBeNull()
     await flush(FOLD_MS + 100)
     expect(dial('t-news')).toBeNull()

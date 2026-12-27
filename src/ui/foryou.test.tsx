@@ -178,6 +178,20 @@ afterEach(() => {
 
 describe('for you page', () => {
 
+  it('folds only unanswered setup questions when a result arrives and reveals them together', async () => {
+    const { talkItem, talkCards } = await import('../../test/fixtures/talks')
+    const invite = (id: string, opened = false) => talkItem({ ...talkCards(NOW)[0], id, kind: 'first', opened })
+    await open([ITEMS[1], invite('one'), invite('two'), invite('active', true)])
+    expect(band('me')).toBeTruthy()
+    expect(band('talk:active')).toBeTruthy()
+    expect(band('talk:one')).toBeNull()
+    const toggle = host.querySelector<HTMLButtonElement>('.fy-setup')!
+    expect(toggle.textContent).toContain(t().setupQuestions(2))
+    await click(toggle)
+    expect(band('talk:one')).toBeTruthy()
+    expect(band('talk:two')).toBeTruthy()
+  })
+
   it('an empty stream is one quiet line', async () => {
     await open([])
     expect(host.querySelectorAll('[data-fy]')).toHaveLength(0)

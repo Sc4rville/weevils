@@ -2,11 +2,58 @@
 
 For agents only (the owner never gets this file as a page or a post: [ux-check.md](ux-check.md), « Who reads what »).
 The UX check automation keeps it up to date every run; whoever fixes one moves it to « Fixed » with the commit.
-Reference for every chat box: weevboss's box. Last revision tested: `next` at `adb407e6` (27 Dec 2026, run 20).
+Reference for every chat box: weevboss's box. Last revision tested: `next` at `49a066b7` (28 Dec 2026, run 21).
 Older raw notes, traces and screenshots: `../reports/ux-consistency/` beside the automation's worktree (never
 committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistencies-156a`.
 
 ## Open
+
+### F36 — a first question you are writing in folds away when a result arrives in For you (medium)
+
+- **Where:** `src/ui/foryou.tsx` `Stream` (since 5be7a860, 27 Dec, D-101): as soon as a result is in the stream, every
+  first question with no answer yet becomes one row, « 2 optional setup questions ». « Untouched » is read from the talk
+  (`!opened`, no lines), so a caret in the field or words typed but not sent do not count.
+- **Steps (phone 390×844 and computer 1280×800, twice each, `setup-fold.mjs`):** For you with two first questions and no
+  result, at the top of the page → type « A shop for hand-made lamps, and » in the first → a session's result arrives →
+  go on typing.
+- **Expected:** a card in use stays under the person's hands. The code's own comment says « Group only untouched
+  onboarding questions », and `foryou-store.ts` holds newcomers back while the person reads further down.
+- **Actual:** both cards leave at once, the focus falls to the page and what is typed next goes nowhere. The words typed
+  before are kept: they are back in the field after a tap on the row, but the field is no longer focused. Scrolled
+  120 px down, the result waits and nothing folds (twice on each size, `setup-fold-scrolled.mjs`): only the top of the
+  page has the problem.
+- **Recommended:** a question that has the focus or a draft counts as touched and stays a card; the others fold.
+- **Small extra (low):** the row only opens. It has no `aria-expanded` and disappears once tapped, so it offers no way to
+  fold the questions again, while the app's other folding rows (« See all », pages, a decisions post) toggle. After a
+  reload they are folded again.
+
+### F37 — a project's files page changes under you when its other folders are found (low)
+
+- **Where:** `src/ui/pages.tsx` `FilesPage` (since 4316284c, D-100): opened from a project's « / » in the side bar, it
+  asks for the project's other folders after it opened and draws the one it knows meanwhile.
+- **Steps (phone and computer, twice each, `files.mjs`):** shop-app, with a second folder shop-site that has no activity
+  → side bar → « / » on shop-app, the folders' answer delayed by 1.5 s on the rig.
+- **Expected:** one page from the start, as Your factory's Projects is written to give once it has the folders (it
+  passes them along; read in the code, not run), or the loading weevil until the page knows what it is.
+- **Actual:** the files of shop-app show first (title « shop-app »: src, package.json, README.md), then the page turns
+  into « Folders » (shop-app, shop-site) in place, with nothing tapped; a tap at that moment can land on another row. The
+  delay is the rig's: on a fast machine it may be only a flash (not measured on real data).
+- **When the lookup is refused:** the files of the known folder stay and nothing says that the others were not read.
+- **Recommended:** wait for the lookup before choosing between files and folders (the loading weevil meanwhile), or keep
+  the files on screen and add the other folders to them; never swap one for the other.
+
+### F38 — a session's page says « is working » under « Waiting for its first reply » (low)
+
+- **Where:** `src/ui/pages.tsx` `SessionPage` (49a066b7, D-102) passes `working` to the thread without looking at
+  `startup`; `src/ui/threads.tsx` and `src/ui/calm.tsx`, changed in the same commit, both hide the working line then.
+- **Steps (phone and computer, twice each, `startup.mjs`):** open a session the server marks « started, no output yet »
+  (`status: working` with `startup`), with and without its first message in the thread.
+- **Expected:** one state, said once, as the two other views of a session are written to do (read in the code, not run).
+- **Actual:** the heading says « Claude started. Waiting for its first reply. · 1 min » and the thread's foot says
+  « claude is working · 1 min ».
+- **Recommended:** the same `!s.startup` condition on the thread's working line in `SessionPage`.
+- **To check on real data, not a finding:** when the machine waits on « trust this folder », the page names it but offers
+  nothing to tap (seen on the rig, whose made-up session carries no choices).
 
 ### F34 — a session's question sends a mis-tap at once in its thread; the same question in For you waits 3 s (medium)
 
@@ -32,6 +79,8 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
   on, as the For you post does. Or, if the thread is meant to be instant, say so in choice-card.tsx and the changelog.
 - **Small extra, same card everywhere:** a refused answer (400) brings the card back with the pick cleared (the card
   is unmounted while « sent » and mounted fresh), so the person picks again; a refused box keeps its words. Low.
+- **28 Dec:** code unchanged. A question whose answers combine, in the thread, keeps its picks when refused
+  (`multi-dismiss.mjs`): that is the behaviour to copy for the small extra above.
 
 ### F35 — the Voxel Vale theme dresses every chat box except a side talk's (low)
 
@@ -273,11 +322,21 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 The session's model line on real data (on the rig its model request answers `{}` and the picker throws on the missing
 `models`: a rig artefact, check on real data). The held-back look of a message sent to a busy conversation (D-40) in
 every box (needs the rig to serve `mainWaiting` and a session's waiting rows); the For you reply box on a phone; the
-machine and automation talks live; For you dismiss (no closable post in the rig's demo feed); loading states of the
+machine and automation talks live; loading states of the
 automation overview; a saved chat opened in the app; a decisions post's card (same ChoiceCard as F34's For you side,
-not on the rig); a question whose answers combine in a thread; « Your setup » and « Open <repo> » from the side bar
+not on the rig); « Your setup » and « Open <repo> » from the side bar
 (on the rig both land on weevboss's screen with no page: check on real data before calling it a finding); Voxel Vale
-on the machine box and the automation talk.
+on the machine box and the automation talk; a session waiting on a trust or update prompt, on real data (F38).
+
+Covered on 28 Dec (run 21): six product commits since run 20 (D-97 to D-102). Probed twice on a phone and a computer: the
+optional questions row (F36), a project's files (F37; a refused list shows the machine's words, seen twice on the phone
+and once on the computer), a session before its first reply (F38). Rotation: a question whose answers combine in a thread
+(`multi-dismiss.mjs`): nothing goes before « Send my 2 picks », then one key per pick and the submit; a refusal keeps the
+picks and says why: consistent, no finding. Closing an alert in For you: gone at once and after a reload. When the
+machine refuses the call it stays closed on that device and no error shows; kept as **not a finding**, since a closing is
+a choice this device remembers (`notice-store.ts`: « the app never clears a user's choices »). Read only: Connections
+opened on an AI now waits for a tap (D-97) and the stars count the side bar's working conversations (D-98), both decided.
+The other open findings were not re-run: none of the six commits is about them.
 
 Covered on 27 Dec (run 20): one product change since run 19, the Voxel Vale theme (a7605103), plus server and journey
 tests. Rotation: the question card, the same live question answered from its For you post and from its session's

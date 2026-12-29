@@ -2,11 +2,69 @@
 
 For agents only (the owner never gets this file as a page or a post: [ux-check.md](ux-check.md), « Who reads what »).
 The UX check automation keeps it up to date every run; whoever fixes one moves it to « Fixed » with the commit.
-Reference for every chat box: weevboss's box. Last revision tested: `next` at `49a066b7` (28 Dec 2026, run 21).
+Reference for every chat box: weevboss's box. Last revision tested: `next` at `3de227b2` (29 Dec 2026, run 22; same app code as `49a066b7`).
 Older raw notes, traces and screenshots: `../reports/ux-consistency/` beside the automation's worktree (never
 committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistencies-156a`.
 
 ## Open
+
+### F39 — on a computer, a message sent from For you to a busy conversation is not shown waiting, then leaves the screen (medium)
+
+- **Where:** `next/src/fy-side.tsx` (`BossSide`, `SessionSide`, `Conversation`): it draws the thread and this column's own
+  stand-ins only. It never reads what the server holds (`Snapshot.mainWaiting`, `SessionDetail.waiting`), and its
+  stand-ins live in the column, which unmounts when another post's conversation takes its place.
+- **Steps (computer 1280×800, twice each, `held-fy.mjs`):** For you → a post whose conversation is working (weevboss's
+  « Black Friday plan », the session « Black Friday banner ») → write a line in the box on the left, Enter; the server
+  answers that it waits behind the turn → tap another post → come back to the first; then reload.
+- **Expected:** docs/conversation-life.md, « Your message, while it waits »: held back (thinned, dashed edge) with
+  « Send now », from the server's own queue, and « will read your message next » on the line at work. Weevboss's thread
+  and the session's page show the same message held back with « Send now » (checked in the same run).
+- **Actual:** the line shows as an ordinary message, with no waiting look, no « Send now », and the line at work only says
+  « codex is working ». After reading another post it is gone, and still gone after a reload, until the agent reads it:
+  it looks lost and invites a second send. Nothing is lost: the conversation's own screen has it. A message already
+  waiting when For you opens never shows there either (`held.mjs`).
+- **Intentional part:** the plain floating text with no bubble (docs/next-interaction.md « For you on a computer »).
+- **Recommended:** pass both waiting lists to this column, drawn after the thread with `held`, `Mine` and `QueueTag` as the
+  other conversations do, and `queued` to its `Presence`.
+
+### F15 + F16 — on a phone, the reply under a For you post fails without a word and forgets what you typed (medium, reopened)
+
+- **Where:** `src/ui/foryou.tsx` `PostSheet`: its own one-line `<input>`, not the app's box. Its `catch` only re-enables
+  the arrow; its text is component state.
+- **Why reopened:** noted as fixed on 14 Dec from the code of the computer's side (`fy-side.tsx`, the standard box). The
+  phone still opens the sheet with its own field, so both problems are still there on a phone; this file never listed them.
+- **Steps (phone 390×844, twice, `sheet.mjs`; the same post on a computer as the comparison):** For you → tap « Fixed: two
+  posts had a broken date » → type a 140-character reply → send while the machine refuses it (400) → tap the dim area →
+  tap the post again.
+- **Expected:** as in the computer's box for the same post: the text wraps, a refusal is said in the box, the words are
+  still there after leaving the post and after a reload.
+- **Actual:** the field stays one line and scrolls sideways (998 px of text in 286 px, only the end readable); the refusal
+  shows nowhere, neither in the sheet nor on the post after closing (the words stay while the sheet is open); once the
+  sheet is closed the words are gone. No mic and no « + » either, both present on the computer.
+- **Intentional part:** the short sheet itself (« Little text, nothing to learn », its comment in the code).
+- **Recommended:** the app's `Composer` in the sheet (`multiline voice sayErrors`), with the draft key the computer's side
+  uses (`session:<id>`, `session:__main`). A mail keeps a box without files.
+
+### F40 — « Send now » that fails says nothing, while the stop sign beside it says why (low)
+
+- **Where:** `src/ui/convo/thread.tsx` `QueueTag` (`.catch(() => setGoing(false))`), against `useStopSign` in
+  `src/ui/bits.tsx`. Both make the same call.
+- **Steps (phone and computer, twice each, `held.mjs`; weevboss, a session, a side talk):** a message waits → « Send now »
+  while the machine refuses (400) → then the box's stop sign, refused the same way.
+- **Expected:** docs/next-interaction.md « Stop »: « The tap is never silent », every other outcome is one short line
+  above the box; D-40 says « Send now » is that same stop.
+- **Actual:** « Send now » comes back as it was with no word, in all three; the stop sign says « Not stopped yet (laptop
+  refused): tap the square again. » By the code, no answer in 10 s and « already finished » are silent too (not run).
+- **Recommended:** send the tag's tap through the box's stop sign logic, so both say the same outcomes in the same place.
+
+### F41 — a side talk's line at work does not say it will read your waiting message next (low)
+
+- **Where:** `next/src/side-talk.tsx`: its `Presence` gets no `queued`; `next/src/chat.tsx` and `src/ui/pages.tsx` pass it.
+- **Steps (phone and computer, twice each, `held.mjs`):** a side talk answering, with a message of yours waiting.
+- **Expected:** docs/conversation-life.md « At work »: « Will read your message next » when yours waits behind the turn.
+- **Actual:** « weevboss is working » in the talk; « will read your message next » in weevboss's thread and a session. The
+  waiting bubble and « Send now » are there in all three.
+- **Recommended:** `queued={!!tagged}` on the talk's `Presence`.
 
 ### F36 — a first question you are writing in folds away when a result arrives in For you (medium)
 
@@ -320,13 +378,20 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 ## Not covered yet (next rotation)
 
 The session's model line on real data (on the rig its model request answers `{}` and the picker throws on the missing
-`models`: a rig artefact, check on real data). The held-back look of a message sent to a busy conversation (D-40) in
-every box (needs the rig to serve `mainWaiting` and a session's waiting rows); the For you reply box on a phone; the
-machine and automation talks live; loading states of the
+`models`: a rig artefact, check on real data). A message waiting in an
+automation's talk or a machine's conversation (D-40); the other outcomes of « Send now » (no answer, already finished);
+the machine and automation talks live; loading states of the
 automation overview; a saved chat opened in the app; a decisions post's card (same ChoiceCard as F34's For you side,
 not on the rig); « Your setup » and « Open <repo> » from the side bar
 (on the rig both land on weevboss's screen with no page: check on real data before calling it a finding); Voxel Vale
 on the machine box and the automation talk; a session waiting on a trust or update prompt, on real data (F38).
+
+Covered on 29 Dec (run 22): no app change since run 21 (its own findings commit only), so all of it went to rotation. A
+message that waits behind the turn (D-40), served by the rig, in weevboss, a session and a side talk on a phone and a
+computer, and in For you's left conversation on a computer, twice each (`held.mjs`, `held-fy.mjs`): F39, F40, F41.
+Consistent in weevboss, a session and a side talk: held back at the foot, one « Send now » for all that wait, the box
+empty after the send, a second message held back with the first, the look leaves once they are read. The For you reply on a phone against the computer's (`sheet.mjs`): F15 + F16 reopened. The other open findings
+were not re-run: their code is unchanged.
 
 Covered on 28 Dec (run 21): six product commits since run 20 (D-97 to D-102). Probed twice on a phone and a computer: the
 optional questions row (F36), a project's files (F37; a refused list shows the machine's words, seen twice on the phone
@@ -402,4 +467,5 @@ reload, as on 17 Dec.
 
 ## Fixed
 
-(none yet recorded here; earlier fixes are in the dated notes: F3, F9 → D-30, F10 partly.)
+(none yet recorded here; earlier fixes are in the dated notes: F3, F9 → D-30, F10 partly. F15 and F16 were noted there
+as fixed on 14 Dec: true on a computer only, reopened above for the phone.)

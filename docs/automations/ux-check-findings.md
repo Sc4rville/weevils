@@ -2,11 +2,56 @@
 
 For agents only (the owner never gets this file as a page or a post: [ux-check.md](ux-check.md), « Who reads what »).
 The UX check automation keeps it up to date every run; whoever fixes one moves it to « Fixed » with the commit.
-Reference for every chat box: weevboss's box. Last revision tested: `next` at `3de227b2` (29 Dec 2026, run 22; same app code as `49a066b7`).
+Reference for every chat box: weevboss's box. Last revision tested: `next` at `135b5c56` (1 Jan 2027, run 23; same app code as `49a066b7`).
 Older raw notes, traces and screenshots: `../reports/ux-consistency/` beside the automation's worktree (never
 committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistencies-156a`.
 
 ## Open
+
+### F42 — an automation's run page stays blank while it loads, and for good when the load fails (medium)
+
+- **Where:** `src/ui/auto-page.tsx` `AutoRunPage` and `useRunDetail` (`.catch(() => undefined)`): « not here yet » and
+  « refused » are both `null`, and the page draws nothing for either. Same page in next and classic.
+- **Steps (phone 390×844 and computer 1280×800, twice each, `auto-run.mjs`):** side bar → autonomous → an automation →
+  « See what it did » (the same page opens from « The N runs before »), the machine answering after 4 s, then refusing (502).
+- **Expected:** docs/next-interaction.md: the weevil shows while a page's content loads; a load that fails says so. A
+  repo's files page shows the machine's words when its list is refused (run 21, `files.mjs`); a conversation says it
+  didn't load and tries again on its own.
+- **Actual:** the head only (« Thursday, December 31 at 19:03 », « 12 min ✓ done ») over an empty page. Slow: no sign of
+  loading until the text lands. Refused: still empty 6 s later, no word, nothing to tap, no second try (one call for the
+  run). It reads as « this run did nothing ». The app already holds the run's own line (« Checked 14 prices, two went
+  up. », shown on the page before) and does not use it here.
+- **Recommended:** keep loading and failed apart in `useRunDetail`; the loading weevil meanwhile; on a failure the run's
+  stored note plus the one plain line and the retry a conversation has.
+
+### F43 — a refused switch, pin or « + » in the side bar goes back without a word; an automation's own switch says so (low)
+
+- **Where:** `next/src/factory.tsx` `showProject`, `showDrawer` (`.catch(() => flipProject(…, null))`), `MachineBand` and
+  `IntelBand` `turn` (`.then(load, load)`); `next/src/main.tsx` `create` (`.catch(() => undefined)`). Against
+  `next/src/auto.tsx` `flip` and `remove`, which set a line.
+- **Steps (phone and computer, twice each, `auto-act.mjs`, `auto-act2.mjs`, every change refused with 400):** unpin
+  « blog »; switch the machine « studio » off; « + » beside autonomous; then the switch and the delete on an
+  automation's page.
+- **Expected:** the same kind of tap, the same answer: on the automation's page the switch goes back and « Couldn’t change
+  it. Try again. » shows; the delete says « Couldn’t delete it. It’s still here, try again. »
+- **Actual:** the pin leaves then comes back, the machine's band leaves then comes back on, « + » blinks and opens
+  nothing; no word in any of the three. The Intelligence switch and the category pins share the code (read, not run).
+- **Recommended:** one short line under the band concerned, in the automation page's words, gone at the next tap.
+
+### F44 — a reload while an automation answers puts your words back in its box as if unsent, though it got them (low)
+
+- **Where:** `src/ui/auto-talk.ts` `send`: the call lasts as long as the answer, the question on its way is kept in memory
+  only, and `server/optimizers.ts` `talkOne` writes it to the talk only together with the reply. So a reload aborts the
+  call, `Composer` takes that for a refusal and keeps the words as a draft, while the server goes on.
+- **Steps (phone and computer, twice each, `auto-act.mjs`):** an automation's Conversation (made from the app's own talk) →
+  send a line → reload before the answer → open the talk again → wait for the answer.
+- **Expected:** docs/next-interaction.md « Sent means gone from the box »: only a real failure gives the text back.
+- **Actual:** the line is back in the box, the thread shows neither it nor « is working »; then the answer lands and the
+  line is both in the thread, answered, and still in the box. One more tap asks for the same change twice.
+- **Not judged:** weevboss's box also gets its words back when reloaded mid-send on the rig, but that call is short and
+  carries a receipt (`src/outbox.ts`) the rig does not answer: check on real data. A session was not covered.
+- **Recommended:** the server writes the question to the talk when it receives it (marked as waiting), so the talk shows it
+  and « is working » after a reload; a page being closed is not a refusal, so it leaves no draft.
 
 ### F39 — on a computer, a message sent from For you to a busy conversation is not shown waiting, then leaves the screen (medium)
 
@@ -351,6 +396,10 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 
 - **Where:** `next/src/auto.tsx` `TalkPage`: classic `Messages`, no bubbles, no « + », error line above the box.
 - **Recommended:** next's message component; the « + » only if the talk can take a file.
+- **1 Jan:** first seen live on the rig (`auto-talk.mjs`, phone and computer, twice each). It behaves as weevboss's box: empty
+  at once, a second line sent while it answers shows at once and is answered in order, a refusal or an answer that failed
+  gives the words back with one line of why (above the box, as noted). One more difference of look: two lines on their way
+  are both simply faded, nothing says the second waits behind the first.
 
 ### F22 — a machine's first-message box says its error twice (low)
 
@@ -374,17 +423,27 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 - **Recommended:** focus the box on back and on opening from a link; if the heading focus on a cold load is for screen
   readers, write that exception in docs/next-interaction.md.
 - **18 Dec:** seen again: a cold load of `#s=` on a computer still leaves the session's box unfocused.
+- **1 Jan:** one more case, on a plain tap: an automation's Conversation opened on a computer (mouse or Enter, twice each,
+  `auto-act.mjs`) focuses its heading, not its box, while a session opened by a tap has its box focused.
 
 ## Not covered yet (next rotation)
 
 The session's model line on real data (on the rig its model request answers `{}` and the picker throws on the missing
-`models`: a rig artefact, check on real data). A message waiting in an
-automation's talk or a machine's conversation (D-40); the other outcomes of « Send now » (no answer, already finished);
-the machine and automation talks live; loading states of the
-automation overview; a saved chat opened in the app; a decisions post's card (same ChoiceCard as F34's For you side,
+`models`: a rig artefact, check on real data). A message waiting in a
+machine's conversation (D-40); the other outcomes of « Send now » (no answer, already finished); the machine's talk live; a
+new automation's first talk (a draft: its suggestions, ✓ and ×); a reload in the middle of a send, on real data (F44); a
+saved chat opened in the app; a decisions post's card (same ChoiceCard as F34's For you side,
 not on the rig); « Your setup » and « Open <repo> » from the side bar
 (on the rig both land on weevboss's screen with no page: check on real data before calling it a finding); Voxel Vale
-on the machine box and the automation talk; a session waiting on a trust or update prompt, on real data (F38).
+on the machine box; a session waiting on a trust or update prompt, on real data (F38).
+
+Covered on 1 Jan (run 23): no app change since run 22, so all of it went to rotation: an accepted automation's screens, on
+a phone and a computer, twice each, with an automation made up for the rig (`auto-lib.mjs`): F42, F43, F44; F20 and F26
+extended. Consistent: its talk's box (see F20); a refused switch or delete on its page comes back with one line saying so;
+the overview keeps its facts when its runs don't load (they come with the snapshot). Voxel Vale dresses the talk's box as
+weevboss's (F35 is the side talk's only). Kept as **not a finding**: Escape leaves « Delete …? » open; on a computer it
+closes the side bar beside the page, which is that key's written job, and « Keep it » is there. The other open findings
+were not re-run: their code is unchanged.
 
 Covered on 29 Dec (run 22): no app change since run 21 (its own findings commit only), so all of it went to rotation. A
 message that waits behind the turn (D-40), served by the rig, in weevboss, a session and a side talk on a phone and a

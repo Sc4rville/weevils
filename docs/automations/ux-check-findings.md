@@ -2,11 +2,79 @@
 
 For agents only (the owner never gets this file as a page or a post: [ux-check.md](ux-check.md), « Who reads what »).
 The UX check automation keeps it up to date every run; whoever fixes one moves it to « Fixed » with the commit.
-Reference for every chat box: weevboss's box. Last revision tested: `next` at `135b5c56` (1 Jan 2027, run 23; same app code as `49a066b7`).
+Reference for every chat box: weevboss's box. Last revision tested: `next` at `c2d5f17c` (2 Jan 2027, run 24; same app code as `49a066b7`).
 Older raw notes, traces and screenshots: `../reports/ux-consistency/` beside the automation's worktree (never
 committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistencies-156a`.
 
 ## Open
+
+### F45 — an answer picked in For you is dropped without a word when you leave within 3 seconds (medium)
+
+- **Where:** `src/ui/choice-card.tsx` `ChoiceCard`: the pick and its timer live in the card, and unmounting clears the
+  timer. In next, For you unmounts as soon as weevboss's thread takes its place (`next/src/main.tsx`, `top`).
+- **Steps (phone 390×844 and computer 1280×800, twice each, `decide.mjs`):** For you → a decisions post → tap « Friday »
+  (the Send starts filling) → within a second tap « weevboss » at the top → wait 4 s → back to « for you ». Same with
+  a reload instead of « weevboss », and with a session's question (« Load test », « Yes, run it »).
+- **Expected:** the card's own rule, « a single answer is picked with a tap and goes by itself after a few seconds ». Staying
+  on the page, it goes at 3.0 s and the card says « ✓ Friday ».
+- **Actual:** nothing is ever sent and nothing says so. Back in For you the question stands unanswered, no answer marked.
+  Someone who taps and moves on believes they answered, and the agent goes on waiting.
+- **Same cause, answers that combine:** two ticked lamps, not sent yet, are gone after the same round trip, while words typed
+  in a box are kept as a draft. A refused send (400) also clears the ticks: « laptop refused » shows over an empty list.
+  In a session's thread the same kind of list keeps its ticks when refused (F34, 28 Dec).
+- **Not run:** a conversation opened over For you within the 3 s, and a phone locked within the 3 s.
+- **Recommended:** a picked answer outlives the card: leaving sends it at once, or the wait is held outside the component.
+  Ticked answers are kept like a draft, and a refusal leaves them ticked. Fix together with F34, which gives the thread
+  this same grace.
+
+### F46 — « Your setup » says « Memory: nothing yet » when it could not load (medium)
+
+- **Where:** `src/ui/own-setup.tsx` `OwnSetupPage`: on a failed `api.ownOverview()` it draws the page with the missing
+  numbers read as zero (`o?.memory ?? 0`), asks once and never again.
+- **Steps (phone and computer, twice each, `own-pages.mjs`; two things in memory on the rig):** side bar → « > » on your own
+  column → « Your setup », the machine answering 502; then the machine answers again.
+- **Expected:** a load that fails says so, as the memory and requests pages do with the same failure (« laptop did not
+  answer », seen once on each size).
+- **Actual:** « Memory — nothing yet », which is false. « Keys saved », « Your weevils’ code » and « Technical files » are
+  missing, with no word about it. Still the same 9 s after the machine is back (one call in all); only reopening the
+  page asks again. Slow (4 s), it shows the loading weevil: right.
+- **Recommended:** keep the lines the app knows by itself (look, connections), leave out the memory count instead of saying
+  zero, add the one plain line « didn’t load, trying again », and ask again on its own.
+
+### F47 — a project's page says « Getting things ready… » when its requests could not load (low)
+
+- **Where:** `src/ui/project-screen.tsx` `useLedger` (`.catch(() => undefined)`) and `ProjectRequests` (`!ledger` is always
+  the loading weevil), against `src/ui/requests.tsx` `RequestsPage`, which reads the same list and keeps the error.
+- **Steps (phone and computer, twice each, `own-pages.mjs`):** side bar → « > » on shop-app, the list answering 502; the
+  requests page (from your own column) with the same failure as the comparison, once on each size.
+- **Expected:** the same failure, the same words: the requests page says « laptop did not answer » and is right again within 9 s.
+- **Actual:** the weevil and « Getting things ready… » 7 s after the refusal, nothing else. It asks again only after 30 s,
+  then it heals; by the code, while the machine keeps refusing it says « getting ready » for good.
+- **Recommended:** `useLedger` returns its error too; the project's page says it as the requests page does, with the same
+  8 s before the next try.
+
+### F48 — « done » and « drop » on a request do nothing and say nothing when refused (low)
+
+- **Where:** `src/ui/requests.tsx` `RequestRow` `act` (`.catch(() => undefined)`), on the requests page; a project's page
+  lists requests too (not run there).
+- **Steps (phone and computer, twice each, `own-pages.mjs`):** requests → open « Faster checkout page » → « done », then
+  « drop » and « really? », every change refused (400).
+- **Expected:** as on the memory page, the nearest equivalent (a list, a row opened in place, « forget » in two taps): a
+  refused write shows its reason a moment (seen for « + », « laptop refused », the words kept; « forget » read in the code).
+- **Actual:** both calls go out, the row stays open exactly as it was, no word. « drop » still reads « really? » 1.5 s later,
+  as if a tap were missing. Same family as F43 (silent refusals in the side bar).
+- **Recommended:** the memory page's short note under the row, and « drop » back to rest once it was tapped.
+
+### F49 — tapping a fact of a proposed automation writes « next: » in the box but leaves it unfocused (low)
+
+- **Where:** `src/ui/auto-page.tsx` `ask`: `form.current?.querySelector('input')?.focus()`. In next every box is a
+  `textarea` (`composerLook.multiline`), so nothing is found. Classic's one-line box is an `input` (read, not run).
+- **Steps (phone and computer, twice each, `draft-auto.mjs`):** an automation talked over and not accepted yet → tap « next ».
+- **Expected:** the code's own comment: « the field opens with « when : » typed in, you say what you want ». A suggestion
+  tapped in weevboss's box puts its words in and the caret after them (read in `Composer`, `pickSuggestion`).
+- **Actual:** « next: » is in the box, the focus stays on the fact tapped; what is typed next on a computer goes nowhere, and
+  a phone needs one more tap to get its keyboard.
+- **Recommended:** look for `textarea, input`, or let the box take the caret itself whenever a `draft` text is put in it.
 
 ### F42 — an automation's run page stays blank while it loads, and for good when the load fails (medium)
 
@@ -48,8 +116,11 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 - **Expected:** docs/next-interaction.md « Sent means gone from the box »: only a real failure gives the text back.
 - **Actual:** the line is back in the box, the thread shows neither it nor « is working »; then the answer lands and the
   line is both in the thread, answered, and still in the box. One more tap asks for the same change twice.
-- **Not judged:** weevboss's box also gets its words back when reloaded mid-send on the rig, but that call is short and
-  carries a receipt (`src/outbox.ts`) the rig does not answer: check on real data. A session was not covered.
+- **2 Jan, weevboss and a session are right:** with the receipts answered as the real server does (`resend.mjs`, phone and
+  computer, twice each), a reload mid-send leaves both boxes empty and the message goes once, whether the machine had
+  taken it or not (the same identity is sent again within seconds). Until the thread has it, it shows nowhere after
+  the reload; kept as not a finding, since a real machine lists what it holds (`waiting`), which this probe did not
+  serve. So the fault is the automation's talk only.
 - **Recommended:** the server writes the question to the talk when it receives it (marked as waiting), so the talk shows it
   and « is working » after a reload; a page being closed is not a refusal, so it leaves no draft.
 
@@ -184,6 +255,7 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
   is unmounted while « sent » and mounted fresh), so the person picks again; a refused box keeps its words. Low.
 - **28 Dec:** code unchanged. A question whose answers combine, in the thread, keeps its picks when refused
   (`multi-dismiss.mjs`): that is the behaviour to copy for the small extra above.
+- **2 Jan:** code unchanged. The card's grace has a hole of its own (F45): fix both together.
 
 ### F35 — the Voxel Vale theme dresses every chat box except a side talk's (low)
 
@@ -431,11 +503,19 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 The session's model line on real data (on the rig its model request answers `{}` and the picker throws on the missing
 `models`: a rig artefact, check on real data). A message waiting in a
 machine's conversation (D-40); the other outcomes of « Send now » (no answer, already finished); the machine's talk live; a
-new automation's first talk (a draft: its suggestions, ✓ and ×); a reload in the middle of a send, on real data (F44); a
-saved chat opened in the app; a decisions post's card (same ChoiceCard as F34's For you side,
-not on the rig); « Your setup » and « Open <repo> » from the side bar
-(on the rig both land on weevboss's screen with no page: check on real data before calling it a finding); Voxel Vale
-on the machine box; a session waiting on a trust or update prompt, on real data (F38).
+saved chat opened in the app; a conversation opened over For you, or the phone locked, while a picked answer waits its 3 s
+(F45); older messages that fail to load when scrolling back; the Connections, usage and version pages when they don't
+load; Voxel Vale on the machine box; a session waiting on a trust or update prompt, on real data (F38).
+
+Covered on 2 Jan (run 24): no app change since run 23, so all of it went to rotation, on a phone and a computer, twice each
+unless said: a decisions post (`decide.mjs`): F45; the person's own pages and a project's page, slow and refused
+(`own-pages.mjs`): F46, F47, F48; a new automation's first talk (`draft-auto.mjs`): F49; a reload mid-send with receipts
+(`resend.mjs`): F44 narrowed. « Your setup » and « Open <repo> » do open on the rig: on a phone they land under the side
+bar (F27), probably why the 18 Dec run saw no page. Consistent: the new automation's box wraps a long text and takes a
+new line as weevboss's; a refused suggestion says why and comes back to be tapped again; a refused ✓ or × says why above
+the box and both stay. The memory page keeps its error until something moves in the app and does not ask again by itself
+(seen 9 s, once on each size): not counted, a live machine moves often. The other open findings were not re-run: their
+code is unchanged.
 
 Covered on 1 Jan (run 23): no app change since run 22, so all of it went to rotation: an accepted automation's screens, on
 a phone and a computer, twice each, with an automation made up for the rig (`auto-lib.mjs`): F42, F43, F44; F20 and F26
